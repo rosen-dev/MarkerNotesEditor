@@ -1,0 +1,108 @@
+.editor-host .milkdown .milkdown-code-block {
+  margin: 10px 0;
+  padding: 6px 14px 10px;
+  background: var(--bg-code-block);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.editor-host .milkdown .milkdown-code-block.selected {
+  outline: 1px solid var(--border-strong);
+}
+
+.editor-host .milkdown .milkdown-code-block .cm-editor {
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.62;
+}
+
+.editor-host .milkdown .milkdown-code-block .cm-gutters {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.editor-host .milkdown .milkdown-code-block .cm-content {
+  caret-color: var(--text-primary);
+}
+
+.editor-host .milkdown .milkdown-code-block .cm-editor.cm-focused .cm-activeLine,
+.editor-host .milkdown .milkdown-code-block .cm-editor.cm-focused .cm-activeLineGutter {
+  background: rgba(55, 53, 47, 0.035);
+}
+
+.editor-host .milkdown .milkdown-code-block .tools {
+  min-height: 0;
+  margin-bottom: 2px;
+}
+
+.editor-host .milkdown .milkdown-code-block .tools .language-button {
+  margin-bottom: 0;
+  font-size: 11px;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.editor-host .milkdown .milkdown-code-block .tools .tools-button-group button {
+  font-size: 11px;
+  padding: 2px 8px;
+}
+
+.editor-host .milkdown .milkdown-table-block {
+  margin: 10px 0;
+}
+
+.editor-host .milkdown .milkdown-table-block table {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.editor-host .milkdown .milkdown-table-block th,
+.editor-host .milkdown .milkdown-table-block td {
+  border: 1px solid var(--border-default);
+  padding: 6px 11px;
+  min-width: 72px;
+}
+
+.editor-host .milkdown .milkdown-table-block th {
+  background: var(--bg-surface);
+  font-weight: 600;
+}
+
+.editor-host .milkdown .milkdown-toolbar {
+  background: var(--bg-canvas);
+  border-radius: 8px;
+  box-shadow: var(--shadow-bubble);
+}
+
+.editor-host .milkdown .milkdown-toolbar .toolbar-item {
+  width: 28px;
+  height: 28px;
+  margin: 4px;
+  padding: 4px;
+}
+
+.editor-host .milkdown .milkdown-toolbar .toolbar-item svg {
+  width: 18px;
+  height: 18px;
+}
+
+.editor-host .milkdown .milkdown-toolbar .divider {
+  height: 18px;
+  margin: 9px 4px;
+}
+
+.editor-host .milkdown .milkdown-toolbar .toolbar-item.active {
+  background: rgba(35, 131, 226, 0.14);
+}
+
+.editor-host .milkdown .milkdown-block-handle .operation-item {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+}
+
+.editor-host .milkdown .milkdown-block-handle .operation-item svg {
+  width: 18px;
+  height: 18px;
+}

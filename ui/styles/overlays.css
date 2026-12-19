@@ -1,0 +1,20 @@
+.toast {
+  position: fixed;
+  bottom: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: #37352f;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 4px 12px rgba(15, 15, 15, 0.16);
+  pointer-events: none;
+  user-select: none;
+}
+
+.toast[hidden] {
+  display: none;
+}

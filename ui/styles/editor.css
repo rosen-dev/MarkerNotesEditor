@@ -1,0 +1,113 @@
+.editor-host .milkdown {
+  --crepe-color-background: var(--bg-canvas);
+  --crepe-color-on-background: var(--text-primary);
+  --crepe-color-surface: var(--bg-code-block);
+  --crepe-color-surface-low: var(--bg-surface);
+  --crepe-color-on-surface: var(--text-primary);
+  --crepe-color-on-surface-variant: var(--text-secondary);
+  --crepe-color-outline: var(--text-muted);
+  --crepe-color-primary: var(--accent-blue);
+  --crepe-color-secondary: #ecece9;
+  --crepe-color-on-secondary: var(--text-primary);
+  --crepe-color-inverse: var(--bg-surface);
+  --crepe-color-on-inverse: var(--text-primary);
+  --crepe-color-inline-code: var(--text-inline-code);
+  --crepe-color-hover: rgba(55, 53, 47, 0.08);
+  --crepe-color-selected: var(--bg-selection);
+  --crepe-color-inline-area: rgba(135, 131, 120, 0.25);
+
+  --crepe-font-title: var(--font-sans);
+  --crepe-font-default: var(--font-sans);
+  --crepe-font-code: var(--font-mono);
+  --crepe-base-font-size: 15px;
+  --crepe-z-index-floating: 80;
+  --crepe-shadow-1: var(--shadow-bubble);
+  --crepe-shadow-2: var(--shadow-bubble);
+
+  flex: 1;
+  background: transparent;
+}
+
+.editor-host .milkdown .ProseMirror {
+  padding: 0 0 120px 0;
+  min-height: 240px;
+  line-height: 1.72;
+  color: var(--text-primary);
+  caret-color: var(--text-primary);
+}
+
+.editor-host .milkdown .ProseMirror p {
+  padding: 3px 0;
+  line-height: 1.72;
+}
+
+.editor-host .milkdown .ProseMirror h1,
+.editor-host .milkdown .ProseMirror h2,
+.editor-host .milkdown .ProseMirror h3,
+.editor-host .milkdown .ProseMirror h4,
+.editor-host .milkdown .ProseMirror h5,
+.editor-host .milkdown .ProseMirror h6 {
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.015em;
+}
+
+.editor-host .milkdown .ProseMirror h1 { font-size: 26px; line-height: 1.32; margin-top: 20px; padding-bottom: 4px; }
+.editor-host .milkdown .ProseMirror h2 { font-size: 21px; line-height: 1.36; margin-top: 16px; padding-bottom: 3px; }
+.editor-host .milkdown .ProseMirror h3 { font-size: 17.5px; line-height: 1.4; margin-top: 12px; padding-bottom: 2px; }
+.editor-host .milkdown .ProseMirror h4 { font-size: 15.5px; line-height: 1.45; margin-top: 10px; }
+.editor-host .milkdown .ProseMirror h5 { font-size: 14px; color: var(--text-secondary); margin-top: 8px; }
+.editor-host .milkdown .ProseMirror h6 { font-size: 13px; color: var(--text-muted); margin-top: 8px; }
+
+.editor-host .milkdown .ProseMirror > :first-child {
+  margin-top: 2px;
+}
+
+.editor-host .milkdown .ProseMirror s,
+.editor-host .milkdown .ProseMirror del {
+  color: var(--text-secondary);
+}
+
+.editor-host .milkdown .ProseMirror code {
+  background: var(--bg-inline-code);
+  color: var(--text-inline-code);
+  padding: 0.12em 0.36em;
+  border-radius: var(--radius-sm);
+  font-size: 0.87em;
+}
+
+.editor-host .milkdown .ProseMirror blockquote {
+  border-left: 3px solid var(--text-primary);
+  padding-left: 14px;
+  margin: 8px 0;
+}
+
+.editor-host .milkdown .ProseMirror blockquote::before {
+  display: none;
+}
+
+.editor-host .milkdown .ProseMirror hr {
+  margin: 10px 0;
+  background-color: var(--border-default);
+}
+
+.source-editor {
+  flex: 1;
+  width: 100%;
+  min-height: 240px;
+  padding: 2px 0 120px 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  resize: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.7;
+  tab-size: 2;
+}
+
+.source-editor[hidden] {
+  display: none;
+}
