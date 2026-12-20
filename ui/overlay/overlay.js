@@ -23,6 +23,17 @@
   const overlayEl = document.getElementById("editorOverlay");
   const textEl = document.getElementById("overlayText");
   let visible = false;
+  let prevFocus = null;
+  let prevSelection = null;
+  let prevRange = null;
+
+  const canRestoreFocus = (el) => {
+    if (!el || !el.isConnected || !document.hasFocus()) return false;
+    if (el.disabled || el.readOnly) return false;
+    if (el.getAttribute("contenteditable") === "false") return false;
+    if (el.closest("[hidden]") || el.closest("[inert]")) return false;
+    return true;
+  };
 
   const stopIfLocked = (e) => {
     if (!visible) return;
@@ -44,6 +55,35 @@
 
   function show(text) {
     textEl.textContent = typeof text === "string" && text.trim() ? text : DEFAULT_TEXT;
+    if (!visible) {
+      const active = document.activeElement;
+      if (active && lockTargets.some((el) => el.contains(active))) {
+        prevFocus = active;
+        if (typeof active.selectionStart === "number" && typeof active.selectionEnd === "number") {
+          prevSelection = {
+            start: active.selectionStart,
+            end: active.selectionEnd,
+            direction: active.selectionDirection || "none",
+          };
+          prevRange = null;
+        } else {
+          prevSelection = null;
+          const domSel = window.getSelection();
+          if (domSel && domSel.rangeCount > 0) {
+            const range = domSel.getRangeAt(0);
+            prevRange = active.contains(range.startContainer) && active.contains(range.endContainer)
+              ? range.cloneRange()
+              : null;
+          } else {
+            prevRange = null;
+          }
+        }
+      } else {
+        prevFocus = null;
+        prevSelection = null;
+        prevRange = null;
+      }
+    }
     visible = true;
     overlayEl.hidden = false;
     lockTargets.forEach((el) => {
@@ -55,11 +95,38 @@
   }
 
   function hide() {
+    const target = prevFocus;
+    const sel = prevSelection;
+    const range = prevRange;
+    prevFocus = null;
+    prevSelection = null;
+    prevRange = null;
     visible = false;
     overlayEl.hidden = true;
     lockTargets.forEach((el) => {
       el.inert = false;
     });
+    if (canRestoreFocus(target)) {
+      target.focus({ preventScroll: true });
+      if (sel && typeof target.setSelectionRange === "function") {
+        try {
+          target.setSelectionRange(sel.start, sel.end, sel.direction);
+        } catch {
+        }
+      } else if (
+        range &&
+        range.startContainer.isConnected &&
+        range.endContainer.isConnected &&
+        target.contains(range.startContainer) &&
+        target.contains(range.endContainer)
+      ) {
+        const domSel = window.getSelection();
+        if (domSel) {
+          domSel.removeAllRanges();
+          domSel.addRange(range);
+        }
+      }
+    }
   }
 
   window.editorOverlay = {
