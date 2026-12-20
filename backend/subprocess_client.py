@@ -69,6 +69,10 @@ class SubprocessResolveClient:
         self._kill_proc()
         self._lines = queue.Queue()
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        startupinfo = None
+        if sys.platform.startswith("win"):
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_FORCEOFFFEEDBACK
         child_env = dict(os.environ)
         child_env["PYTHONUTF8"] = "1"
         child_env["PYTHONIOENCODING"] = "utf-8"
@@ -85,6 +89,7 @@ class SubprocessResolveClient:
                 errors="replace",
                 bufsize=1,
                 creationflags=creationflags,
+                startupinfo=startupinfo,
             )
         except Exception:
             return False
