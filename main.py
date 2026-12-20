@@ -85,14 +85,6 @@ class AppBridge(QObject):
         if edge_flags:
             handle.startSystemResize(edge_flags)
 
-    @pyqtSlot(str, result=bool)
-    def copyText(self, text: str) -> bool:
-        cb = QGuiApplication.clipboard()
-        if cb is None:
-            return False
-        cb.setText(text)
-        return True
-
 
 class MarkerNotesWindow(QWidget):
     def __init__(self) -> None:

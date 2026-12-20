@@ -9,11 +9,18 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Rebuild the Milkdown Crepe offline bundle (only needed after editing `ui/src/milkdown-editor.js`):
+Rebuild the Milkdown Crepe offline bundle (only needed after editing `ui/editor/src/*.js`):
 
 ```powershell
-npm --prefix ui run build
+npm --prefix ui/editor run build
 ```
+
+## UI Layout
+
+- `ui/index.html`: assembly entry, two empty containers (`#chromeRoot`, `#editorRoot`) plus script/style references.
+- `ui/shared/`: design tokens (`base.css`) and Qt bridge facade (`bridge.js`, `window.appBridge`).
+- `ui/chrome/`: window shell only (drag strip, minimize, close, 8 resize handles). `standalone.html` for isolated testing.
+- `ui/editor/`: everything about the note (Milkdown editor, block drag, source mode, Notes Name, copy button, toast, build config). `standalone.html` for isolated testing.
 
 ## Features
 

@@ -1,0 +1,56 @@
+﻿.editor-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--bg-canvas);
+  cursor: text;
+  contain: layout style;
+}
+
+.editor-viewport::-webkit-scrollbar {
+  width: 10px;
+}
+
+.editor-viewport::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.editor-viewport::-webkit-scrollbar-thumb {
+  background: rgba(55, 53, 47, 0.14);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 99px;
+}
+
+.editor-viewport::-webkit-scrollbar-thumb:hover {
+  background: rgba(55, 53, 47, 0.28);
+}
+
+.document-container {
+  max-width: 820px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 24px clamp(20px, 4.5vw, 42px) 80px;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 721px) {
+  .document-container {
+    padding-left: 72px;
+    padding-right: 72px;
+  }
+}
+
+.markdown-host,
+.editor-host {
+  flex: 1;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-host[hidden] {
+  display: none;
+}

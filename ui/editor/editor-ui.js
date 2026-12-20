@@ -28,6 +28,34 @@
     "```",
   ].join("\n");
 
+  const root = document.getElementById("editorRoot");
+  root.innerHTML = `
+    <main class="editor-viewport" id="editorViewport">
+      <article class="document-container">
+        <section class="markdown-host" aria-label="Markdown Notes 编辑区">
+          <div class="editor-host" id="editorHost"></div>
+          <textarea id="sourceEditor" class="source-editor" spellcheck="false" aria-label="Markdown 源码编辑区" hidden></textarea>
+        </section>
+      </article>
+    </main>
+    <footer class="status-bar">
+      <button type="button" class="status-btn" id="sourceModeBtn" aria-pressed="false" title="切换源码模式 / 实时预览 (Ctrl+/)">
+        <span class="status-mode-icon">&lt;/&gt;</span>
+        <span id="sourceModeLabel">源码模式</span>
+      </button>
+      <span class="bar-sep"></span>
+      <button type="button" class="status-btn" id="copyMarkdownBtn" title="复制 Markdown 内容" aria-label="复制 Markdown 内容">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+          <path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
+        </svg>
+        <span>复制markdown</span>
+      </button>
+      <input type="text" id="notesNameInput" class="notes-name-input" placeholder="Untitled" autocomplete="off" spellcheck="false" title="Notes Name（纯文本，不支持 Markdown）" aria-label="Notes Name（纯文本）" />
+    </footer>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  `;
+
   const $ = (id) => document.getElementById(id);
   const editorViewport = $("editorViewport");
   const editorHost = $("editorHost");
@@ -37,13 +65,13 @@
   const sourceModeLabel = $("sourceModeLabel");
   const toastEl = $("toast");
 
-  let appBridge = null;
   let toastTimer = null;
   let sourceMode = false;
 
   const editor = new window.MilkdownEditor({ parent: editorHost, initialDoc: INITIAL_MARKDOWN });
 
   const focusEditor = () => (sourceMode ? sourceEditor.focus() : editor.focus());
+  const currentMarkdown = () => (sourceMode ? sourceEditor.value : editor.getMarkdown());
   const syncTitle = () => {
     document.title = (notesNameInput.value.trim() || "Untitled") + " - Marker Notes Editor";
   };
@@ -92,25 +120,11 @@
   });
 
   sourceModeBtn.addEventListener("click", toggleSourceMode);
-
   $("copyMarkdownBtn").addEventListener("click", () => {
-    const md = sourceMode ? sourceEditor.value : editor.getMarkdown();
-    if (appBridge?.copyText) appBridge.copyText(md, () => showToast("已复制 Markdown"));
-    else navigator.clipboard?.writeText(md).then(() => showToast("已复制 Markdown")).catch(() => {});
-  });
-  $("minimizeWindowBtn").addEventListener("click", () => appBridge?.minimizeWindow?.());
-  $("closeWindowBtn").addEventListener("click", () => (appBridge?.closeWindow ? appBridge.closeWindow() : window.close()));
-  $("windowDragArea").addEventListener("mousedown", (e) => {
-    if (e.button === 0) appBridge?.startDrag?.();
-  });
-
-  document.querySelectorAll(".win-resize").forEach((handle) => {
-    handle.addEventListener("mousedown", (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      appBridge?.startResize?.(handle.dataset.resize || "");
-    });
+    navigator.clipboard
+      .writeText(currentMarkdown())
+      .then(() => showToast("已复制 Markdown"))
+      .catch(() => showToast("复制失败"));
   });
 
   document.addEventListener("keydown", (e) => {
@@ -119,18 +133,6 @@
       toggleSourceMode();
     }
   });
-
-  if (/QtWebEngine/i.test(navigator.userAgent)) {
-    const script = document.createElement("script");
-    script.src = "qrc:///qtwebchannel/qwebchannel.js";
-    script.onload = () => {
-      if (typeof QWebChannel === "undefined" || !window.qt?.webChannelTransport) return;
-      new QWebChannel(qt.webChannelTransport, (channel) => {
-        appBridge = channel.objects.appBridge;
-      });
-    };
-    document.head.appendChild(script);
-  }
 
   notesNameInput.value = INITIAL_NAME;
   syncTitle();
