@@ -6,7 +6,9 @@
   if (!root) return;
 
   const editorRoot = document.getElementById("editorRoot");
+  const draftBannerRoot = document.getElementById("draftBannerRoot");
   const chromeRoot = document.getElementById("chromeRoot");
+  const lockTargets = [editorRoot, draftBannerRoot].filter(Boolean);
 
   root.innerHTML = `
     <div class="editor-overlay" id="editorOverlay" role="status" aria-live="polite" aria-busy="true" hidden>
@@ -44,20 +46,20 @@
     textEl.textContent = typeof text === "string" && text.trim() ? text : DEFAULT_TEXT;
     visible = true;
     overlayEl.hidden = false;
-    if (editorRoot) {
-      if (editorRoot.contains(document.activeElement) && typeof document.activeElement.blur === "function") {
+    lockTargets.forEach((el) => {
+      if (el.contains(document.activeElement) && typeof document.activeElement.blur === "function") {
         document.activeElement.blur();
       }
-      editorRoot.inert = true;
-    }
+      el.inert = true;
+    });
   }
 
   function hide() {
     visible = false;
     overlayEl.hidden = true;
-    if (editorRoot) {
-      editorRoot.inert = false;
-    }
+    lockTargets.forEach((el) => {
+      el.inert = false;
+    });
   }
 
   window.editorOverlay = {
