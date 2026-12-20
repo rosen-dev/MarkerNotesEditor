@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
@@ -46,19 +47,13 @@ class SubprocessResolveClient:
             self._proc = None
         if proc is None:
             return
-        try:
+        with contextlib.suppress(Exception):
             if proc.stdin:
                 proc.stdin.close()
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             proc.kill()
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             proc.wait(timeout=1.0)
-        except Exception:
-            pass
 
     def close(self) -> None:
         self._kill_proc()

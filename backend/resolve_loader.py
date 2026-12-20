@@ -70,28 +70,22 @@ def norm_lf(text: str) -> str:
     return (text or "").replace("\r\n", "\n")
 
 
+def _get_setting(timeline: Any, project: Any, key: str) -> Any:
+    for obj in (timeline, project):
+        try:
+            val = obj.GetSetting(key)
+        except Exception:
+            val = None
+        if val not in (None, ""):
+            return val
+    return None
+
+
 def timeline_fps(project: Any, timeline: Any) -> tuple[int, bool]:
-    raw_rate = None
-    drop_flag = None
-    try:
-        raw_rate = timeline.GetSetting("timelineFrameRate")
-    except Exception:
-        raw_rate = None
-    if not raw_rate:
-        try:
-            raw_rate = project.GetSetting("timelineFrameRate")
-        except Exception:
-            raw_rate = None
-    try:
-        drop_flag = timeline.GetSetting("timelineDropFrameTimecode")
-    except Exception:
-        drop_flag = None
-    if drop_flag in (None, ""):
-        try:
-            drop_flag = project.GetSetting("timelineDropFrameTimecode")
-        except Exception:
-            drop_flag = None
-    return parse_frame_rate(raw_rate, drop_flag)
+    return parse_frame_rate(
+        _get_setting(timeline, project, "timelineFrameRate"),
+        _get_setting(timeline, project, "timelineDropFrameTimecode"),
+    )
 
 
 def find_marker(markers: dict[Any, Any], frame_id: int) -> tuple[Any, dict[str, Any]] | tuple[None, None]:

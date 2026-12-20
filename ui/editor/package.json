@@ -1,8 +1,7 @@
 {
   "name": "markernoteseditor",
   "version": "1.0.0",
-  "description": "Standalone Notion-light desktop editor for DaVinci Resolve marker notes, built with PyQt6 + Qt WebEngine (100% offline, ready to connect to DaVinci Resolve Scripting API).",
-  "main": "index.js",
+  "description": "Offline Milkdown (Crepe) editor bundle for MarkerNotesEditor.",
   "scripts": {
     "build": "esbuild src/milkdown-editor.js --bundle --minify --format=iife --define:process.env.NODE_ENV=\\\"production\\\" --outfile=vendor/milkdown-bundle.js"
   },
@@ -10,7 +9,6 @@
     "type": "git",
     "url": "git+https://github.com/rosen-dev/MarkerNotesEditor.git"
   },
-  "keywords": [],
   "type": "commonjs",
   "bugs": {
     "url": "https://github.com/rosen-dev/MarkerNotesEditor/issues"

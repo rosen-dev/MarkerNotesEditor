@@ -1,6 +1,10 @@
 # MarkerNotesEditor
 
-Standalone frameless, always-on-top Notion-light desktop UI for editing a marker note, built with PyQt6 + Qt WebEngine + Milkdown (Crepe) (100% offline).
+Standalone frameless, always-on-top Notion-light desktop editor for DaVinci Resolve Timeline Marker notes, built with PyQt6 + Qt WebEngine + Milkdown (Crepe) (100% offline).
+
+## Prerequisites
+
+In DaVinci Resolve, enable **Preferences → System → General → External scripting using → Local**.
 
 ## Run
 
@@ -9,22 +13,30 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Rebuild the Milkdown Crepe offline bundle (only needed after editing `ui/editor/src/*.js`):
+Rebuild the Milkdown Crepe offline bundle (only needed after editing `ui/editor/src/*.js` or `ui/editor/package.json`):
 
 ```powershell
 npm --prefix ui/editor run build
 ```
 
-## UI Layout
+## Architecture
 
-- `ui/index.html`: assembly entry, empty containers (`#chromeRoot`, `#editorRoot`, `#overlayRoot`) plus script/style references.
-- `ui/shared/`: design tokens (`base.css`) and Qt bridge facade (`bridge.js`, `window.appBridge`).
-- `ui/chrome/`: window shell only (drag strip, minimize, close, 8 resize handles). `standalone.html` for isolated testing.
-- `ui/editor/`: everything about the note (Milkdown editor, block drag, source mode, Notes Name, copy button, toast, build config). `standalone.html` for isolated testing.
-- `ui/overlay/`: editor-scoped saving/locking overlay (`window.editorOverlay`: top Notion-style banner + subtle veil + `inert`/keyboard lock). `standalone.html` for isolated testing.
-
-## Features
-
-- **Frameless Always-on-Top Window**: 8-direction native edge/corner resize, top drag strip, and internal Copy / Minimize / Close buttons.
-- **Milkdown Crepe WYSIWYG Editor**: Typora-style live Markdown editing (headings, quotes, task checkboxes, GFM tables, editable code blocks, `/` slash menu, floating selection toolbar) with a seamless `Ctrl+/` raw Markdown Source Mode toggle.
-- **Notes Name**: plain-text single-line title input in the bottom bar (no Markdown rendering).
+- **Desktop Window Shell**:
+  - `main.py`: application entry point assembling `MarkerNotesWindow` and `MarkerNotesController`.
+  - `window.py`: frameless always-on-top PyQt6 WebEngine window, `QWebChannel` bridge, and public UI API (`7 methods + 7 signals`).
+  - `window_geometry.py`: `QSettings` window position/size persistence with multi-monitor bounds check.
+  - `app_icon.py`: runtime application icon rendering.
+- **UI Modules (`ui/`, pure UI with zero business logic)**:
+  - `ui/index.html`: assembly entry mounting `#chromeRoot`, `#draftBannerRoot`, `#editorRoot`, `#overlayRoot`.
+  - `ui/shared/`: Notion-light tokens (`base.css`), Qt bridge facade (`bridge.js`), and module wiring (`app.js`).
+  - `ui/chrome/`: frameless top drag bar, minimize/close buttons, and 8-direction resize handles (`standalone.html` for isolated testing).
+  - `ui/editor/`: Milkdown Crepe WYSIWYG editor, block drag-and-drop, Source Mode (`Ctrl+/`), Copy Markdown button, Notes Name input, and toast (`standalone.html` for isolated testing).
+  - `ui/overlay/`: saving lock overlay with `inert`/keyboard lock and focus/caret restoration (`standalone.html` for isolated testing).
+  - `ui/draft-banner/`: two-step unsaved draft recovery banner (`standalone.html` for isolated testing).
+- **DaVinci Resolve Backend (`backend/`)**:
+  - `resolve_guard.py`: Win32 window state guard preventing calls during Resolve startup or Project Manager screen.
+  - `resolve_rpc.py` & `subprocess_client.py`: isolated headless subprocess with hard timeouts and UTF-8/ASCII JSON protocol.
+  - `resolve_client.py` & `resolve_loader.py`: Timeline Marker polling, cross-timeline playhead locate, safe update with rollback and read-after-write verification.
+  - `timecode.py`: SMPTE Drop-Frame / Non-Drop-Frame timecode conversion.
+  - `draft_store.py`: atomic local persistence for the single pending unsaved draft.
+  - `worker.py` & `controller.py`: background worker thread and state-machine controller (adaptive 80ms/500ms polling, 1s debounce & blur/close autosave, draft relocate watch).

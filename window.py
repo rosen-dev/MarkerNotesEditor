@@ -145,12 +145,15 @@ class MarkerNotesWindow(QWidget):
 
         self.web_view.load(QUrl.fromLocalFile(str(UI_INDEX)))
 
+    def _exec_js(self, script: str, callback: Callable | None = None) -> None:
+        if callback is None:
+            self.web_page.runJavaScript(script)
+        else:
+            self.web_page.runJavaScript(script, callback)
+
     def _run_js(self, script: str, callback: Callable | None = None) -> None:
         if self._ui_is_ready:
-            if callback is None:
-                self.web_page.runJavaScript(script)
-            else:
-                self.web_page.runJavaScript(script, callback)
+            self._exec_js(script, callback)
         else:
             self._pending_js.append((script, callback))
 
@@ -161,10 +164,7 @@ class MarkerNotesWindow(QWidget):
         pending = self._pending_js
         self._pending_js = []
         for script, callback in pending:
-            if callback is None:
-                self.web_page.runJavaScript(script)
-            else:
-                self.web_page.runJavaScript(script, callback)
+            self._exec_js(script, callback)
         self.ui_ready.emit()
 
     def _apply_readonly(self) -> None:
@@ -238,12 +238,6 @@ class MarkerNotesWindow(QWidget):
     def allow_close(self) -> None:
         self._allow_close = True
         self.close()
-
-    def _is_on_any_screen(self) -> bool:
-        return self._geometry.is_on_any_screen()
-
-    def _save_geometry(self) -> None:
-        self._geometry.save_now()
 
     def moveEvent(self, event: QMoveEvent) -> None:
         super().moveEvent(event)

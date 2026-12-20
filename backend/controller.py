@@ -7,6 +7,7 @@ from PyQt6.QtCore import QObject, QTimer
 
 from backend.draft_store import DraftStore
 from backend.models import LocateResult, MarkerIdentity, PollResult, SaveResult, draft_from_marker, target_label
+from backend.resolve_loader import norm_lf
 from backend.subprocess_client import SubprocessResolveClient
 from backend.worker import ResolveWorker
 
@@ -29,7 +30,7 @@ def _autosave_delay_ms() -> int:
 
 
 def _norm_md(markdown: str) -> str:
-    return (markdown or "").replace("\r\n", "\n").rstrip("\n")
+    return norm_lf(markdown).rstrip("\n")
 
 
 class MarkerNotesController(QObject):
@@ -115,6 +116,12 @@ class MarkerNotesController(QObject):
         self._save_timer.stop()
         self._window.clear_note(hint)
 
+    def _show_draft_banner(self, step: str, project: str = "") -> None:
+        if self._draft is None:
+            return
+        proj = (project or str(self._draft.get("project_name") or "")) if step == "mismatch" else ""
+        self._window.show_draft_banner(step, target=target_label(self._draft), project=proj)
+
     def _enter_draft_mode(self, draft: dict[str, Any], step: str) -> None:
         self._poll_timer.stop()
         self._draft_watch_timer.stop()
@@ -125,8 +132,7 @@ class MarkerNotesController(QObject):
         self._active_marker = None
         self._last_empty_hint = None
         self._window.set_note(str(draft.get("name") or ""), str(draft.get("markdown") or ""))
-        project = str(draft.get("project_name") or "") if step == "mismatch" else ""
-        self._window.show_draft_banner(step, target=target_label(draft), project=project)
+        self._show_draft_banner(step)
 
     def _set_poll_interval(self, interval_ms: int) -> None:
         if self._poll_timer.interval() != interval_ms:
@@ -277,13 +283,12 @@ class MarkerNotesController(QObject):
             return
         if res.status == "located":
             self._draft_located = True
-            self._window.show_draft_banner("located", target=target_label(self._draft))
+            self._show_draft_banner("located")
             self._draft_watch_timer.start()
             return
         self._draft_located = False
         step = "mismatch" if res.status == "mismatch" else "unlocated"
-        project = res.project_name or str(self._draft.get("project_name") or "") if step == "mismatch" else ""
-        self._window.show_draft_banner(step, target=target_label(self._draft), project=project)
+        self._show_draft_banner(step, res.project_name)
         if res.message:
             self._window.show_toast(res.message, 3000)
 
@@ -300,9 +305,7 @@ class MarkerNotesController(QObject):
             return
         self._draft_located = False
         self._draft_watch_timer.stop()
-        step = "mismatch" if pos == "mismatch" else "unlocated"
-        project = str(self._draft.get("project_name") or "") if step == "mismatch" else ""
-        self._window.show_draft_banner(step, target=target_label(self._draft), project=project)
+        self._show_draft_banner("mismatch" if pos == "mismatch" else "unlocated")
 
     def _on_draft_confirm_save(self) -> None:
         if self._draft is not None and self._draft_located and not self._saving and not self._locating:

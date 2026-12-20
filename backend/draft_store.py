@@ -40,7 +40,5 @@ class DraftStore:
     def clear(self) -> None:
         try:
             self.path.unlink()
-        except FileNotFoundError:
-            return
         except OSError:
             return

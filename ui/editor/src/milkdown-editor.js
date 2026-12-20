@@ -74,10 +74,6 @@ class MilkdownEditor {
     });
   }
 
-  isReady() {
-    return this._ready;
-  }
-
   getMarkdown() {
     return this._ready ? this.crepe.getMarkdown() : this._doc;
   }

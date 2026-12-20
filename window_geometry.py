@@ -37,10 +37,7 @@ class WindowGeometryStore:
 
     def is_on_any_screen(self) -> bool:
         frame = self._widget.frameGeometry()
-        for screen in QGuiApplication.screens():
-            if screen.availableGeometry().intersects(frame):
-                return True
-        return False
+        return any(screen.availableGeometry().intersects(frame) for screen in QGuiApplication.screens())
 
     def restore(self) -> None:
         self._restoring = True

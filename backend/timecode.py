@@ -21,11 +21,7 @@ def parse_frame_rate(raw_rate: str | float | int | None, drop_flag: str | bool |
 
 
 def drop_frames_per_minute(fps_int: int) -> int:
-    if fps_int == 30:
-        return 2
-    if fps_int == 60:
-        return 4
-    return int(round(fps_int * 0.066666))
+    return 2 if fps_int == 30 else 4
 
 
 def tc_to_frame(timecode: str, fps_int: int, drop_frame: bool) -> int | None:

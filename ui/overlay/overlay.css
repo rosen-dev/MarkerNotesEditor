@@ -14,8 +14,6 @@
   pointer-events: auto;
   cursor: progress;
   user-select: none;
-  opacity: 1;
-  transition: opacity 0.14s ease;
 }
 
 .editor-overlay[hidden] {

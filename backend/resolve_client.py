@@ -59,6 +59,46 @@ class ResolveClient:
             return resolve, project, None, "当前无打开的时间线"
         return resolve, project, timeline, ""
 
+    def _resolve_draft_timeline(
+        self, draft: dict[str, Any]
+    ) -> tuple[Any | None, Any | None, Any | None, str, str]:
+        resolve, project, _timeline, err = self._get_project_and_timeline()
+        if resolve is None:
+            return None, None, None, "disconnected", err
+        project_id = str(draft.get("project_id") or "")
+        project_name = str(draft.get("project_name") or "")
+        if project is None or not project_matches(project, project_id, project_name):
+            return (
+                resolve,
+                None,
+                None,
+                "mismatch",
+                f"当前项目不匹配，请先在 DaVinci 打开《{project_name}》",
+            )
+        timeline_id = str(draft.get("timeline_id") or "")
+        timeline_name = str(draft.get("timeline_name") or "")
+        target_tl = find_timeline(project, timeline_id, timeline_name)
+        if target_tl is None:
+            return resolve, project, None, "timeline_missing", f"未找到原时间线《{timeline_name}》"
+        return resolve, project, target_tl, "", ""
+
+    def _current_offset(
+        self, project: Any, timeline: Any
+    ) -> tuple[str | None, int | None, int | None, int, bool]:
+        current_tc = timeline.GetCurrentTimecode()
+        if not current_tc:
+            return None, None, None, 24, False
+        fps_int, is_df = timeline_fps(project, timeline)
+        use_df = is_df or (";" in current_tc)
+        cur_frame = tc_to_frame(current_tc, fps_int, use_df)
+        start_raw = timeline.GetStartFrame()
+        start_frame = int(start_raw) if start_raw is not None else tc_to_frame(
+            safe_str(timeline, "GetStartTimecode"), fps_int, use_df
+        )
+        if cur_frame is None or start_frame is None:
+            return current_tc, None, start_frame, fps_int, use_df
+        return current_tc, cur_frame - start_frame, start_frame, fps_int, use_df
+
     def poll_current_marker(self) -> PollResult:
         resolve, project, timeline, err = self._get_project_and_timeline()
         if resolve is None:
@@ -69,19 +109,11 @@ class ResolveClient:
             return PollResult(status="no_timeline", hint=err)
 
         try:
-            current_tc = timeline.GetCurrentTimecode()
+            current_tc, offset, start_frame, fps_int, use_df = self._current_offset(project, timeline)
             if not current_tc:
                 return PollResult(status="no_marker", hint="当前页面无可用播放头")
-            fps_int, is_df = timeline_fps(project, timeline)
-            use_df = is_df or (";" in current_tc)
-            cur_frame = tc_to_frame(current_tc, fps_int, use_df)
-            start_frame_raw = timeline.GetStartFrame()
-            start_frame = int(start_frame_raw) if start_frame_raw is not None else tc_to_frame(
-                safe_str(timeline, "GetStartTimecode"), fps_int, use_df
-            )
-            if cur_frame is None or start_frame is None:
+            if offset is None or start_frame is None:
                 return PollResult(status="no_marker", hint="无法解析当前帧时间码")
-            offset = cur_frame - start_frame
             markers = timeline.GetMarkers() or {}
         except Exception:
             self._resolve = None
@@ -92,49 +124,28 @@ class ResolveClient:
             return PollResult(status="no_marker", hint="当前帧无 Timeline Marker")
 
         frame_id = normalize_frame_key(raw_key)
-        tc_text = current_tc or frame_to_tc(start_frame + frame_id, fps_int, use_df)
         name = str(info.get("name") or "")
         note = str(info.get("note") or "")
-        color = str(info.get("color") or "Blue")
-        duration = max(1, int(round(float(info.get("duration") or 1))))
-        custom_data = str(info.get("customData") or "")
         identity = MarkerIdentity(
             project_id=safe_str(project, "GetUniqueId"),
             project_name=safe_str(project, "GetName"),
             timeline_id=safe_str(timeline, "GetUniqueId"),
             timeline_name=safe_str(timeline, "GetName"),
             frame_id=frame_id,
-            timecode=tc_text,
-            color=color,
-            duration=duration,
-            custom_data=custom_data,
+            timecode=current_tc or frame_to_tc(start_frame + frame_id, fps_int, use_df),
+            color=str(info.get("color") or "Blue"),
+            duration=max(1, int(round(float(info.get("duration") or 1)))),
+            custom_data=str(info.get("customData") or ""),
             old_name=name,
             old_note=note,
         )
         return PollResult(status="ok", marker=identity, name=name, markdown=note)
 
     def locate_marker(self, draft: dict[str, Any]) -> LocateResult:
-        resolve, project, _timeline, err = self._get_project_and_timeline()
-        if resolve is None:
-            return LocateResult(status="disconnected", message=err)
-        project_id = str(draft.get("project_id") or "")
         project_name = str(draft.get("project_name") or "")
-        if project is None or not project_matches(project, project_id, project_name):
-            return LocateResult(
-                status="mismatch",
-                project_name=project_name,
-                message=f"当前项目不匹配，请先在 DaVinci 打开《{project_name}》",
-            )
-
-        timeline_id = str(draft.get("timeline_id") or "")
-        timeline_name = str(draft.get("timeline_name") or "")
-        target_tl = find_timeline(project, timeline_id, timeline_name)
-        if target_tl is None:
-            return LocateResult(
-                status="timeline_missing",
-                project_name=project_name,
-                message=f"未找到原时间线《{timeline_name}》",
-            )
+        resolve, project, target_tl, status, err = self._resolve_draft_timeline(draft)
+        if status:
+            return LocateResult(status=status, project_name=project_name, message=err)
 
         try:
             cur_tl = project.GetCurrentTimeline()
@@ -161,9 +172,9 @@ class ResolveClient:
         resolve, project, timeline, _err = self._get_project_and_timeline()
         if resolve is None:
             return "disconnected"
-        project_id = str(draft.get("project_id") or "")
-        project_name = str(draft.get("project_name") or "")
-        if project is None or not project_matches(project, project_id, project_name):
+        if project is None or not project_matches(
+            project, str(draft.get("project_id") or ""), str(draft.get("project_name") or "")
+        ):
             return "mismatch"
         if timeline is None:
             return "moved"
@@ -183,17 +194,10 @@ class ResolveClient:
             target_tc = str(draft.get("timecode") or "")
             if target_tc and current_tc == target_tc:
                 return "at_target"
-            fps_int, is_df = timeline_fps(project, timeline)
-            use_df = is_df or (";" in current_tc)
-            cur_frame = tc_to_frame(current_tc, fps_int, use_df)
-            start_frame_raw = timeline.GetStartFrame()
-            start_frame = int(start_frame_raw) if start_frame_raw is not None else tc_to_frame(
-                safe_str(timeline, "GetStartTimecode"), fps_int, use_df
-            )
-            if cur_frame is None or start_frame is None:
+            _tc, offset, _sf, _fps, _df = self._current_offset(project, timeline)
+            if offset is None:
                 return "moved"
-            target_frame = normalize_frame_key(draft["frame_id"])
-            return "at_target" if (cur_frame - start_frame) == target_frame else "moved"
+            return "at_target" if offset == normalize_frame_key(draft["frame_id"]) else "moved"
         except Exception:
             self._resolve = None
             return "disconnected"
@@ -215,19 +219,9 @@ class ResolveClient:
             if pos != "at_target":
                 return SaveResult(ok=False, reason="not_located", error="播放头已离开原位置，请重新定位")
 
-        resolve, project, _timeline, err = self._get_project_and_timeline()
-        if resolve is None:
-            return SaveResult(ok=False, reason="disconnected", error=err)
-        project_id = str(draft.get("project_id") or "")
-        project_name = str(draft.get("project_name") or "")
-        if project is None or not project_matches(project, project_id, project_name):
-            return SaveResult(ok=False, reason="mismatch", error=f"当前项目不匹配，请先在 DaVinci 打开《{project_name}》")
-
-        timeline_id = str(draft.get("timeline_id") or "")
-        timeline_name = str(draft.get("timeline_name") or "")
-        target_tl = find_timeline(project, timeline_id, timeline_name)
-        if target_tl is None:
-            return SaveResult(ok=False, reason="timeline_missing", error=f"未找到原时间线《{timeline_name}》")
+        _resolve, _project, target_tl, status, err = self._resolve_draft_timeline(draft)
+        if status:
+            return SaveResult(ok=False, reason=status, error=err)
 
         frame_id = normalize_frame_key(draft["frame_id"])
         color = str(draft.get("color") or "Blue")

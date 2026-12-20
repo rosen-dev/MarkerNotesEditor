@@ -19,10 +19,6 @@ class MarkerIdentity:
     old_note: str
 
     @property
-    def target_label(self) -> str:
-        return f"{self.timeline_name} · {self.timecode}"
-
-    @property
     def key(self) -> tuple[str, str, int]:
         return (self.project_id or self.project_name, self.timeline_id or self.timeline_name, self.frame_id)
 
