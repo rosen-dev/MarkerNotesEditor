@@ -49,6 +49,12 @@
   font-weight: 500;
 }
 
+.status-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
+}
+
 .status-mode-icon {
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -82,6 +88,15 @@
 
 .notes-name-input::placeholder {
   color: var(--text-placeholder);
+}
+
+.notes-name-input.is-readonly,
+.notes-name-input.is-readonly:hover,
+.notes-name-input.is-readonly:focus {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+  cursor: default;
 }
 
 .toast {

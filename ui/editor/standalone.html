@@ -17,5 +17,35 @@
 
   <script src="vendor/milkdown-bundle.js"></script>
   <script src="editor-ui.js"></script>
+  <script>
+    const DEMO_MARKDOWN = [
+      "## 画面整体反馈",
+      "",
+      "肤色稍微偏青，建议在 **Node 3** 中微调 `Offset` 并保留高光层次，阴影部分压稳一点。",
+      "",
+      "> 目标参考：保持日落时的暖色调氛围，但不要让窗外天空过曝。",
+      "",
+      "### 待办清单",
+      "",
+      "- [x] 检查主镜头白平衡与色卡匹配",
+      "- [ ] 降低窗外高光 `Gain` 约 0.08",
+      "- [ ] 对人物面部追踪做柔和 *Power Window* 提亮",
+      "",
+      "| 节点 | 调整项 | 目标值 |",
+      "| --- | --- | --- |",
+      "| Node 2 | Contrast | `1.12` |",
+      "| Node 3 | Pivot | `0.435` |",
+      "| Node 4 | Saturation | `54` |",
+      "",
+      "```python",
+      "# 示例备注代码片段",
+      "gain = 0.08",
+      'print(f"Adjust gain: -{gain}")',
+      "```",
+    ].join("\n");
+    window.editorAPI.onReady(() => {
+      window.editorAPI.setNote({ name: "调色修改意见", markdown: DEMO_MARKDOWN });
+    });
+  </script>
 </body>
 </html>

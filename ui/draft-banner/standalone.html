@@ -121,46 +121,31 @@
 
     const showLocated = () => {
       log.textContent = "已定位到原 Marker，等待确认保存";
-      window.draftBanner.show({
-        step: "located",
-        target,
-        onConfirmSave: () => {
-          window.draftBanner.hide();
-          log.textContent = "已模拟确认保存并关闭横幅";
-        },
-        onDiscard: () => {
-          window.draftBanner.hide();
-          log.textContent = "已模拟放弃草稿并关闭横幅";
-        },
-      });
+      window.draftBanner.show({ step: "located", target });
     };
 
     const showUnlocated = () => {
       log.textContent = "当前状态：第 1 步（未定位）";
-      window.draftBanner.show({
-        step: "unlocated",
-        target,
-        onLocate: showLocated,
-        onDiscard: () => {
-          window.draftBanner.hide();
-          log.textContent = "已模拟放弃草稿并关闭横幅";
-        },
-      });
+      window.draftBanner.show({ step: "unlocated", target });
     };
+
+    window.draftBanner.onAction((action) => {
+      if (action === "locate") {
+        showLocated();
+      } else if (action === "confirmSave") {
+        window.draftBanner.hide();
+        log.textContent = "已模拟确认保存并关闭横幅";
+      } else if (action === "discard") {
+        window.draftBanner.hide();
+        log.textContent = "已模拟放弃草稿并关闭横幅";
+      }
+    });
 
     document.getElementById("btnUnlocated").addEventListener("click", showUnlocated);
     document.getElementById("btnLocated").addEventListener("click", showLocated);
     document.getElementById("btnMismatch").addEventListener("click", () => {
       log.textContent = "当前状态：项目不匹配";
-      window.draftBanner.show({
-        step: "mismatch",
-        project: "2026_拉片分析_EP03",
-        onLocate: showLocated,
-        onDiscard: () => {
-          window.draftBanner.hide();
-          log.textContent = "已模拟放弃草稿并关闭横幅";
-        },
-      });
+      window.draftBanner.show({ step: "mismatch", project: "2026_拉片分析_EP03" });
     });
     document.getElementById("btnHide").addEventListener("click", () => {
       window.draftBanner.hide();

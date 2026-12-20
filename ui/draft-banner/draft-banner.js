@@ -30,7 +30,11 @@
   let step = "unlocated";
   let confirmDiscard = false;
   let discardTimer = null;
-  let handlers = {};
+  const actionListeners = [];
+
+  const emitAction = (action) => {
+    actionListeners.forEach((fn) => fn(action));
+  };
 
   function resetDiscard() {
     confirmDiscard = false;
@@ -61,11 +65,7 @@
 
   primaryBtn.addEventListener("click", () => {
     resetDiscard();
-    if (step === "located") {
-      if (typeof handlers.onConfirmSave === "function") handlers.onConfirmSave();
-    } else if (typeof handlers.onLocate === "function") {
-      handlers.onLocate();
-    }
+    emitAction(step === "located" ? "confirmSave" : "locate");
   });
 
   discardBtn.addEventListener("click", () => {
@@ -78,17 +78,12 @@
       return;
     }
     resetDiscard();
-    if (typeof handlers.onDiscard === "function") handlers.onDiscard();
+    emitAction("discard");
   });
 
   function show(options) {
     const opts = options || {};
     resetDiscard();
-    handlers = {
-      onLocate: opts.onLocate,
-      onConfirmSave: opts.onConfirmSave,
-      onDiscard: opts.onDiscard,
-    };
     const msg = buildMessage(opts);
     textEl.textContent = msg;
     textEl.title = msg;
@@ -99,7 +94,6 @@
 
   function hide() {
     resetDiscard();
-    handlers = {};
     visible = false;
     bannerEl.hidden = true;
   }
@@ -108,81 +102,8 @@
     show,
     hide,
     isVisible: () => visible,
+    onAction: (fn) => {
+      if (typeof fn === "function") actionListeners.push(fn);
+    },
   };
-
-  const demoSteps = [
-    {
-      label: "1/6 正常态",
-      apply: () => {
-        if (window.editorOverlay) window.editorOverlay.hide();
-        hide();
-      },
-    },
-    {
-      label: "2/6 未定位",
-      apply: () => {
-        if (window.editorOverlay) window.editorOverlay.hide();
-        show({ step: "unlocated", target: "Timeline 1 · 01:02:15:08" });
-      },
-    },
-    {
-      label: "3/6 项目不匹配",
-      apply: () => {
-        if (window.editorOverlay) window.editorOverlay.hide();
-        show({ step: "mismatch", project: "2026_拉片分析_EP03" });
-      },
-    },
-    {
-      label: "4/6 已定位待确认",
-      apply: () => {
-        if (window.editorOverlay) window.editorOverlay.hide();
-        show({ step: "located", target: "Timeline 1 · 01:02:15:08" });
-      },
-    },
-    {
-      label: "5/6 二次确认放弃",
-      apply: () => {
-        if (window.editorOverlay) window.editorOverlay.hide();
-        show({ step: "located", target: "Timeline 1 · 01:02:15:08" });
-        discardBtn.click();
-        clearTimeout(discardTimer);
-        discardTimer = null;
-      },
-    },
-    {
-      label: "6/6 保存中锁屏",
-      apply: () => {
-        hide();
-        if (window.editorOverlay) window.editorOverlay.show();
-      },
-    },
-  ];
-
-  const demoBar = document.createElement("div");
-  demoBar.style.cssText =
-    "position:fixed;right:12px;bottom:46px;z-index:250;display:flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid #cfcec9;border-radius:6px;background:#ffffff;box-shadow:0 4px 12px rgba(15,15,15,0.12);font-size:12px;color:#37352f;user-select:none;";
-  demoBar.innerHTML =
-    '<button type="button" data-act="prev" style="height:24px;padding:0 8px;border:1px solid #e3e2de;border-radius:4px;background:#f7f7f5;cursor:pointer;">上一步</button>' +
-    '<span data-act="label" style="min-width:104px;text-align:center;"></span>' +
-    '<button type="button" data-act="next" style="height:24px;padding:0 8px;border:1px solid #e3e2de;border-radius:4px;background:#f7f7f5;cursor:pointer;">下一步</button>';
-  document.body.appendChild(demoBar);
-
-  const labelEl = demoBar.querySelector('[data-act="label"]');
-  let demoIdx = 1;
-  const renderDemo = () => {
-    const item = demoSteps[demoIdx];
-    labelEl.textContent = item.label;
-    item.apply();
-  };
-  demoBar.addEventListener("click", (e) => {
-    const act = e.target.getAttribute("data-act");
-    if (act === "prev") {
-      demoIdx = (demoIdx - 1 + demoSteps.length) % demoSteps.length;
-      renderDemo();
-    } else if (act === "next") {
-      demoIdx = (demoIdx + 1) % demoSteps.length;
-      renderDemo();
-    }
-  });
-  renderDemo();
 })();

@@ -1,38 +1,12 @@
 (function () {
   "use strict";
 
-  const INITIAL_NAME = "调色修改意见";
-  const INITIAL_MARKDOWN = [
-    "## 画面整体反馈",
-    "",
-    "肤色稍微偏青，建议在 **Node 3** 中微调 `Offset` 并保留高光层次，阴影部分压稳一点。",
-    "",
-    "> 目标参考：保持日落时的暖色调氛围，但不要让窗外天空过曝。",
-    "",
-    "### 待办清单",
-    "",
-    "- [x] 检查主镜头白平衡与色卡匹配",
-    "- [ ] 降低窗外高光 `Gain` 约 0.08",
-    "- [ ] 对人物面部追踪做柔和 *Power Window* 提亮",
-    "",
-    "| 节点 | 调整项 | 目标值 |",
-    "| --- | --- | --- |",
-    "| Node 2 | Contrast | `1.12` |",
-    "| Node 3 | Pivot | `0.435` |",
-    "| Node 4 | Saturation | `54` |",
-    "",
-    "```python",
-    "# 示例备注代码片段",
-    "gain = 0.08",
-    'print(f"Adjust gain: -{gain}")',
-    "```",
-  ].join("\n");
-
   const root = document.getElementById("editorRoot");
   root.innerHTML = `
     <main class="editor-viewport" id="editorViewport">
       <article class="document-container">
-        <section class="markdown-host" aria-label="Markdown Notes 编辑区">
+        <div class="empty-hint" id="emptyHint" hidden></div>
+        <section class="markdown-host" id="markdownHost" aria-label="Markdown Notes 编辑区">
           <div class="editor-host" id="editorHost"></div>
           <textarea id="sourceEditor" class="source-editor" spellcheck="false" aria-label="Markdown 源码编辑区" hidden></textarea>
         </section>
@@ -58,49 +32,160 @@
 
   const $ = (id) => document.getElementById(id);
   const editorViewport = $("editorViewport");
+  const emptyHintEl = $("emptyHint");
+  const markdownHost = $("markdownHost");
   const editorHost = $("editorHost");
   const sourceEditor = $("sourceEditor");
   const notesNameInput = $("notesNameInput");
   const sourceModeBtn = $("sourceModeBtn");
   const sourceModeLabel = $("sourceModeLabel");
+  const copyMarkdownBtn = $("copyMarkdownBtn");
   const toastEl = $("toast");
 
   let toastTimer = null;
   let sourceMode = false;
+  let readonly = false;
+  let emptyState = false;
+  let suppressChange = false;
+  let ready = false;
+  const changeListeners = [];
+  const readyListeners = [];
 
-  const editor = new window.MilkdownEditor({ parent: editorHost, initialDoc: INITIAL_MARKDOWN });
+  const isLocked = () => readonly || emptyState;
 
-  const focusEditor = () => (sourceMode ? sourceEditor.focus() : editor.focus());
+  const emitChange = (markdownOverride) => {
+    if (suppressChange || isLocked()) return;
+    const payload = {
+      name: notesNameInput.value,
+      markdown: typeof markdownOverride === "string" ? markdownOverride : currentMarkdown(),
+    };
+    changeListeners.forEach((fn) => fn(payload));
+  };
+
+  const editor = new window.MilkdownEditor({
+    parent: editorHost,
+    initialDoc: "",
+    onChange: (md) => {
+      if (!sourceMode) emitChange(md);
+    },
+    onReady: () => {
+      ready = true;
+      readyListeners.forEach((fn) => fn());
+    },
+  });
+
+  const focusEditor = () => {
+    if (isLocked()) return;
+    if (sourceMode) {
+      sourceEditor.focus();
+    } else {
+      editor.focus();
+    }
+  };
   const currentMarkdown = () => (sourceMode ? sourceEditor.value : editor.getMarkdown());
   const syncTitle = () => {
     document.title = (notesNameInput.value.trim() || "Untitled") + " - Marker Notes Editor";
   };
 
-  function showToast(msg) {
+  function syncInteractive() {
+    const locked = isLocked();
+    editor.setReadonly(locked);
+    sourceEditor.readOnly = locked;
+    notesNameInput.readOnly = locked;
+    editorViewport.classList.toggle("is-readonly", locked);
+    notesNameInput.classList.toggle("is-readonly", locked);
+    sourceModeBtn.disabled = emptyState;
+    copyMarkdownBtn.disabled = emptyState;
+    notesNameInput.placeholder = emptyState ? "" : "Untitled";
+  }
+
+  function showToast(msg, durationMs) {
+    const ms = typeof durationMs === "number" && durationMs > 0 ? durationMs : 1500;
     toastEl.textContent = msg;
     toastEl.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastEl.hidden = true;
-    }, 1500);
+    }, ms);
+  }
+
+  function applySourceMode(next) {
+    suppressChange = true;
+    try {
+      sourceMode = !!next;
+      if (sourceMode) {
+        sourceEditor.value = editor.getMarkdown();
+      } else if (sourceEditor.value !== editor.getMarkdown()) {
+        editor.setMarkdown(sourceEditor.value);
+      }
+      editorHost.hidden = sourceMode;
+      sourceEditor.hidden = !sourceMode;
+      sourceModeBtn.classList.toggle("active", sourceMode);
+      sourceModeBtn.setAttribute("aria-pressed", String(sourceMode));
+      sourceModeLabel.textContent = sourceMode ? "实时预览" : "源码模式";
+    } finally {
+      suppressChange = false;
+    }
   }
 
   function toggleSourceMode() {
-    sourceMode = !sourceMode;
-    if (sourceMode) {
-      sourceEditor.value = editor.getMarkdown();
-    } else if (sourceEditor.value !== editor.getMarkdown()) {
-      editor.setMarkdown(sourceEditor.value);
-    }
-    editorHost.hidden = sourceMode;
-    sourceEditor.hidden = !sourceMode;
-    sourceModeBtn.classList.toggle("active", sourceMode);
-    sourceModeBtn.setAttribute("aria-pressed", String(sourceMode));
-    sourceModeLabel.textContent = sourceMode ? "实时预览" : "源码模式";
+    if (emptyState) return;
+    applySourceMode(!sourceMode);
     focusEditor();
   }
 
+  function setReadonly(value) {
+    readonly = !!value;
+    syncInteractive();
+  }
+
+  function setNote(payload) {
+    const data = payload || {};
+    const name = typeof data.name === "string" ? data.name : "";
+    const markdown = typeof data.markdown === "string" ? data.markdown : "";
+    suppressChange = true;
+    try {
+      emptyState = false;
+      emptyHintEl.hidden = true;
+      emptyHintEl.textContent = "";
+      markdownHost.hidden = false;
+      notesNameInput.value = name;
+      syncTitle();
+      sourceEditor.value = markdown;
+      editor.setMarkdown(markdown);
+    } finally {
+      suppressChange = false;
+    }
+    syncInteractive();
+  }
+
+  function clearNote(hint) {
+    suppressChange = true;
+    try {
+      emptyState = true;
+      if (sourceMode) applySourceMode(false);
+      notesNameInput.value = "";
+      syncTitle();
+      sourceEditor.value = "";
+      editor.setMarkdown("");
+      const text = typeof hint === "string" ? hint.trim() : "";
+      if (text) {
+        emptyHintEl.textContent = text;
+        emptyHintEl.hidden = false;
+        markdownHost.hidden = true;
+      } else {
+        emptyHintEl.textContent = "";
+        emptyHintEl.hidden = true;
+        markdownHost.hidden = false;
+      }
+    } finally {
+      suppressChange = false;
+    }
+    syncInteractive();
+  }
+
   editorViewport.addEventListener("mousedown", (e) => {
+    if (isLocked()) return;
     if (
       e.target === editorViewport ||
       e.target.classList.contains("document-container") ||
@@ -111,7 +196,10 @@
     }
   });
 
-  notesNameInput.addEventListener("input", syncTitle);
+  notesNameInput.addEventListener("input", () => {
+    syncTitle();
+    emitChange();
+  });
   notesNameInput.addEventListener("keydown", (e) => {
     if (!e.isComposing && (e.key === "Enter" || e.key === "ArrowDown")) {
       e.preventDefault();
@@ -119,8 +207,13 @@
     }
   });
 
+  sourceEditor.addEventListener("input", () => {
+    if (sourceMode) emitChange(sourceEditor.value);
+  });
+
   sourceModeBtn.addEventListener("click", toggleSourceMode);
-  $("copyMarkdownBtn").addEventListener("click", () => {
+  copyMarkdownBtn.addEventListener("click", () => {
+    if (emptyState) return;
     navigator.clipboard
       .writeText(currentMarkdown())
       .then(() => showToast("已复制 Markdown"))
@@ -129,11 +222,32 @@
 
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === "/") {
+      if (emptyState) return;
       e.preventDefault();
       toggleSourceMode();
     }
   });
 
-  notesNameInput.value = INITIAL_NAME;
+  notesNameInput.value = "";
   syncTitle();
+  syncInteractive();
+
+  window.editorAPI = {
+    setNote,
+    clearNote,
+    getNote: () => ({ name: notesNameInput.value, markdown: currentMarkdown() }),
+    setReadonly,
+    showToast,
+    onChange: (fn) => {
+      if (typeof fn === "function") changeListeners.push(fn);
+    },
+    onReady: (fn) => {
+      if (typeof fn !== "function") return;
+      if (ready) {
+        queueMicrotask(fn);
+      } else {
+        readyListeners.push(fn);
+      }
+    },
+  };
 })();

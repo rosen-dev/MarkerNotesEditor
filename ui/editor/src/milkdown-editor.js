@@ -25,9 +25,13 @@ const nativeGapCursor = $prose(() => gapCursor());
 const blockDragPlugin = $prose(() => createBlockDragPlugin());
 
 class MilkdownEditor {
-  constructor({ parent, initialDoc = "" }) {
+  constructor({ parent, initialDoc = "", onChange, onReady }) {
     this._doc = initialDoc;
     this._ready = false;
+    this._readonly = false;
+    this._suppressChange = false;
+    this._onChange = onChange;
+    this._onReady = onReady;
 
     this.crepe = new CrepeBuilder({
       root: parent,
@@ -46,12 +50,32 @@ class MilkdownEditor {
       })
       .addFeature(codeMirror, { languages: [], theme: [], copyText: "复制" })
       .addFeature(table, { selectCellOnClick: false })
-      .addFeature(blockEdit, { blockHandle: { getOffset: () => 8 } });
+      .addFeature(blockEdit, { handleInReadonly: false, blockHandle: { getOffset: () => 8 } });
+
+    this.crepe.on((api) => {
+      api.markdownUpdated((_ctx, markdown, prevMarkdown, info) => {
+        if (this._suppressChange || !this._ready || markdown === prevMarkdown) return;
+        if (info && Array.isArray(info.origins) && info.origins.includes("external")) return;
+        this._doc = markdown;
+        if (typeof this._onChange === "function") this._onChange(markdown);
+      });
+    });
 
     this.crepe.editor.use(nativeGapCursor).use(blockDragPlugin);
     this.crepe.create().then(() => {
       this._ready = true;
+      if (this._doc !== initialDoc) {
+        this.setMarkdown(this._doc);
+      }
+      if (this._readonly) {
+        this.crepe.setReadonly(true);
+      }
+      if (typeof this._onReady === "function") this._onReady();
     });
+  }
+
+  isReady() {
+    return this._ready;
   }
 
   getMarkdown() {
@@ -60,11 +84,22 @@ class MilkdownEditor {
 
   setMarkdown(markdown) {
     this._doc = markdown;
-    if (this._ready) this.crepe.setMarkdown(markdown);
+    if (!this._ready) return;
+    this._suppressChange = true;
+    try {
+      this.crepe.setMarkdown(markdown, { addToHistory: false, origin: "external" });
+    } finally {
+      this._suppressChange = false;
+    }
+  }
+
+  setReadonly(value) {
+    this._readonly = !!value;
+    this.crepe.setReadonly(this._readonly);
   }
 
   focus() {
-    if (!this._ready) return;
+    if (!this._ready || this._readonly) return;
     this.crepe.editor.action((ctx) => {
       ctx.get(editorViewCtx).focus();
     });
