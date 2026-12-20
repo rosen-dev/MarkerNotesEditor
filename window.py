@@ -1,18 +1,22 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Callable
+from ctypes import wintypes
 from pathlib import Path
 
-from PyQt6.QtCore import QEvent, QObject, Qt, QUrl, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QAbstractNativeEventFilter, QEvent, QObject, Qt, QUrl, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QCloseEvent, QColor, QMoveEvent, QResizeEvent
 from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineCore import QWebEngineSettings
 from PyQt6.QtWebEngineWidgets import QWebEngineView
-from PyQt6.QtWidgets import QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from window_geometry import WindowGeometryStore
 
+WM_MOUSEACTIVATE = 0x0021
+MA_ACTIVATE = 1
 UI_INDEX = Path(__file__).resolve().parent / "ui" / "index.html"
 RESIZE_EDGES = {
     "n": Qt.Edge.TopEdge,
@@ -20,6 +24,18 @@ RESIZE_EDGES = {
     "w": Qt.Edge.LeftEdge,
     "e": Qt.Edge.RightEdge,
 }
+
+
+class _MouseActivateFilter(QAbstractNativeEventFilter):
+    def nativeEventFilter(self, event_type: object, message: object):
+        if sys.platform.startswith("win") and bytes(event_type) == b"windows_generic_MSG":
+            try:
+                msg = wintypes.MSG.from_address(int(message))
+                if msg.message == WM_MOUSEACTIVATE:
+                    return True, MA_ACTIVATE
+            except Exception:
+                pass
+        return False, 0
 
 
 class AppBridge(QObject):
@@ -101,6 +117,12 @@ class MarkerNotesWindow(QWidget):
         self.setMinimumSize(360, 320)
         self._geometry = WindowGeometryStore(self, settings_path=settings_path)
         self._geometry.restore()
+
+        self._native_filter: _MouseActivateFilter | None = None
+        if sys.platform.startswith("win"):
+            if app := QApplication.instance():
+                self._native_filter = _MouseActivateFilter()
+                app.installNativeEventFilter(self._native_filter)
 
         self.web_view = QWebEngineView(self)
         self.web_view.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
@@ -233,12 +255,19 @@ class MarkerNotesWindow(QWidget):
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
-        if event.type() == QEvent.Type.ActivationChange and not self.isActiveWindow():
-            self.window_deactivated.emit()
+        if event.type() == QEvent.Type.ActivationChange:
+            if self.isActiveWindow():
+                self.web_view.setFocus()
+            else:
+                self.window_deactivated.emit()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._allow_close or self.receivers(self.close_requested) == 0:
             self._geometry.save_now()
+            if self._native_filter is not None:
+                if app := QApplication.instance():
+                    app.removeNativeEventFilter(self._native_filter)
+                self._native_filter = None
             event.accept()
             return
         event.ignore()

@@ -7,7 +7,7 @@ from PyQt6.QtCore import QObject, QTimer
 
 from backend.draft_store import DraftStore
 from backend.models import LocateResult, MarkerIdentity, PollResult, SaveResult, draft_from_marker, target_label
-from backend.resolve_client import ResolveClient
+from backend.subprocess_client import SubprocessResolveClient
 from backend.worker import ResolveWorker
 
 POLL_INTERVAL_MS = 400
@@ -34,12 +34,12 @@ class MarkerNotesController(QObject):
     def __init__(
         self,
         window: Any,
-        client: ResolveClient | None = None,
+        client: Any | None = None,
         draft_store: DraftStore | None = None,
     ) -> None:
         super().__init__(window)
         self._window = window
-        self._client = client or ResolveClient()
+        self._client = client or SubprocessResolveClient()
         self._draft_store = draft_store or DraftStore()
         self._worker = ResolveWorker(self._client)
 
@@ -78,6 +78,9 @@ class MarkerNotesController(QObject):
     def shutdown(self) -> None:
         self._poll_timer.stop()
         self._save_timer.stop()
+        close_fn = getattr(self._client, "close", None)
+        if callable(close_fn):
+            close_fn()
         self._worker.stop()
 
     def _busy(self) -> bool:

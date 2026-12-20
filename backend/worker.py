@@ -6,15 +6,13 @@ from typing import Any
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from backend.resolve_client import ResolveClient
-
 
 class ResolveWorker(QObject):
     poll_done = pyqtSignal(object)
     locate_done = pyqtSignal(object)
     save_done = pyqtSignal(object, object, bool)
 
-    def __init__(self, client: ResolveClient) -> None:
+    def __init__(self, client: Any) -> None:
         super().__init__()
         self._client = client
         self._queue: queue.Queue[tuple[str, Any] | None] = queue.Queue()
