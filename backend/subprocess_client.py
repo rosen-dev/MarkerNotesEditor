@@ -177,7 +177,24 @@ class SubprocessResolveClient:
             message=str(data.get("message") or ""),
         )
 
-    def save_marker(self, draft: dict[str, Any], name: str, markdown: str) -> SaveResult:
+    def check_draft_position(self, draft: dict[str, Any]) -> str:
+        state = self._guard_state(wait_settle=False)
+        if state == "not_running":
+            return "disconnected"
+        if state in ("project_manager", "starting"):
+            return "mismatch"
+        data = self._rpc({"cmd": "check_draft_pos", "draft": draft}, POLL_TIMEOUT_SEC)
+        if data is None:
+            return "disconnected"
+        return str(data.get("status") or "moved")
+
+    def save_marker(
+        self,
+        draft: dict[str, Any],
+        name: str,
+        markdown: str,
+        require_at_position: bool = False,
+    ) -> SaveResult:
         state = self._guard_state(wait_settle=False)
         project_name = str(draft.get("project_name") or "")
         if state == "not_running":
@@ -188,7 +205,16 @@ class SubprocessResolveClient:
                 reason="mismatch",
                 error=f"当前项目不匹配，请先在 DaVinci 打开《{project_name}》",
             )
-        data = self._rpc({"cmd": "save", "draft": draft, "name": name, "markdown": markdown}, SAVE_TIMEOUT_SEC)
+        data = self._rpc(
+            {
+                "cmd": "save",
+                "draft": draft,
+                "name": name,
+                "markdown": markdown,
+                "require_at_position": require_at_position,
+            },
+            SAVE_TIMEOUT_SEC,
+        )
         if data is None:
             return SaveResult(ok=False, reason="disconnected", error="DaVinci 响应超时，已锁定本地草稿")
         return SaveResult(

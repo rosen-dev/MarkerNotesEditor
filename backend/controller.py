@@ -12,6 +12,7 @@ from backend.worker import ResolveWorker
 
 FAST_POLL_INTERVAL_MS = 80
 IDLE_POLL_INTERVAL_MS = 500
+DRAFT_WATCH_INTERVAL_MS = 200
 DEFAULT_AUTOSAVE_DEBOUNCE_MS = 1000
 
 
@@ -50,6 +51,7 @@ class MarkerNotesController(QObject):
         self._dirty = False
         self._close_after_save = False
         self._awaiting_snapshot = False
+        self._draft_located = False
         self._draft: dict[str, Any] | None = None
         self._active_marker: MarkerIdentity | None = None
         self._last_saved: tuple[str, str] = ("", "")
@@ -58,6 +60,10 @@ class MarkerNotesController(QObject):
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(IDLE_POLL_INTERVAL_MS)
         self._poll_timer.timeout.connect(self._on_poll_tick)
+
+        self._draft_watch_timer = QTimer(self)
+        self._draft_watch_timer.setInterval(DRAFT_WATCH_INTERVAL_MS)
+        self._draft_watch_timer.timeout.connect(self._on_draft_watch_tick)
 
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -74,10 +80,12 @@ class MarkerNotesController(QObject):
 
         self._worker.poll_done.connect(self._on_poll_done)
         self._worker.locate_done.connect(self._on_locate_done)
+        self._worker.draft_pos_done.connect(self._on_draft_pos_done)
         self._worker.save_done.connect(self._on_save_done)
 
     def shutdown(self) -> None:
         self._poll_timer.stop()
+        self._draft_watch_timer.stop()
         self._save_timer.stop()
         close_fn = getattr(self._client, "close", None)
         if callable(close_fn):
@@ -109,7 +117,9 @@ class MarkerNotesController(QObject):
 
     def _enter_draft_mode(self, draft: dict[str, Any], step: str) -> None:
         self._poll_timer.stop()
+        self._draft_watch_timer.stop()
         self._save_timer.stop()
+        self._draft_located = False
         self._draft = draft
         self._dirty = False
         self._active_marker = None
@@ -169,6 +179,8 @@ class MarkerNotesController(QObject):
         self._save_timer.start()
 
     def _on_window_deactivated(self) -> None:
+        if os.getenv("MARKER_DISABLE_BLUR_SAVE") == "1":
+            return
         if self._ready and self._active_marker is not None and not self._busy():
             self._flush_current_note(close_after=False)
 
@@ -213,6 +225,7 @@ class MarkerNotesController(QObject):
 
     def _begin_save(self, draft: dict[str, Any], is_draft_confirm: bool) -> None:
         self._poll_timer.stop()
+        self._draft_watch_timer.stop()
         self._save_timer.stop()
         self._saving = True
         self._window.show_saving("正在保存 Marker Notes，请勿操作")
@@ -227,6 +240,7 @@ class MarkerNotesController(QObject):
             if is_draft_confirm:
                 self._draft_store.clear()
                 self._draft = None
+                self._draft_located = False
                 self._last_empty_hint = None
                 self._window.hide_draft_banner()
                 self._window.show_toast("已写回原 Marker")
@@ -250,6 +264,8 @@ class MarkerNotesController(QObject):
     def _on_draft_locate(self) -> None:
         if self._draft is None or self._saving or self._locating:
             return
+        self._draft_watch_timer.stop()
+        self._draft_located = False
         self._locating = True
         self._window.show_saving("正在定位到原 Marker…")
         self._worker.request_locate(self._draft)
@@ -260,21 +276,43 @@ class MarkerNotesController(QObject):
         if self._draft is None:
             return
         if res.status == "located":
+            self._draft_located = True
             self._window.show_draft_banner("located", target=target_label(self._draft))
+            self._draft_watch_timer.start()
             return
+        self._draft_located = False
         step = "mismatch" if res.status == "mismatch" else "unlocated"
         project = res.project_name or str(self._draft.get("project_name") or "") if step == "mismatch" else ""
         self._window.show_draft_banner(step, target=target_label(self._draft), project=project)
         if res.message:
             self._window.show_toast(res.message, 3000)
 
+    def _on_draft_watch_tick(self) -> None:
+        if self._draft is None or not self._draft_located or self._saving or self._locating:
+            self._draft_watch_timer.stop()
+            return
+        self._worker.request_check_draft_pos(self._draft)
+
+    def _on_draft_pos_done(self, pos: str) -> None:
+        if self._draft is None or not self._draft_located or self._saving or self._locating:
+            return
+        if pos == "at_target":
+            return
+        self._draft_located = False
+        self._draft_watch_timer.stop()
+        step = "mismatch" if pos == "mismatch" else "unlocated"
+        project = str(self._draft.get("project_name") or "") if step == "mismatch" else ""
+        self._window.show_draft_banner(step, target=target_label(self._draft), project=project)
+
     def _on_draft_confirm_save(self) -> None:
-        if self._draft is not None and not self._saving and not self._locating:
+        if self._draft is not None and self._draft_located and not self._saving and not self._locating:
             self._begin_save(self._draft, is_draft_confirm=True)
 
     def _on_draft_discard(self) -> None:
         if self._draft is None or self._saving or self._locating:
             return
+        self._draft_watch_timer.stop()
+        self._draft_located = False
         self._draft_store.clear()
         self._draft = None
         self._dirty = False

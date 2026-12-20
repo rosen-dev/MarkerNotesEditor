@@ -10,6 +10,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 class ResolveWorker(QObject):
     poll_done = pyqtSignal(object)
     locate_done = pyqtSignal(object)
+    draft_pos_done = pyqtSignal(str)
     save_done = pyqtSignal(object, object, bool)
 
     def __init__(self, client: Any) -> None:
@@ -17,6 +18,7 @@ class ResolveWorker(QObject):
         self._client = client
         self._queue: queue.Queue[tuple[str, Any] | None] = queue.Queue()
         self._poll_pending = False
+        self._pos_pending = False
         self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
@@ -30,6 +32,13 @@ class ResolveWorker(QObject):
 
     def request_locate(self, draft: dict[str, Any]) -> None:
         self._queue.put(("locate", dict(draft)))
+
+    def request_check_draft_pos(self, draft: dict[str, Any]) -> None:
+        with self._lock:
+            if self._pos_pending:
+                return
+            self._pos_pending = True
+        self._queue.put(("check_draft_pos", dict(draft)))
 
     def request_save(self, draft: dict[str, Any], is_draft_confirm: bool) -> None:
         self._queue.put(("save", (dict(draft), is_draft_confirm)))
@@ -54,7 +63,19 @@ class ResolveWorker(QObject):
             elif kind == "locate":
                 res = self._client.locate_marker(payload)
                 self.locate_done.emit(res)
+            elif kind == "check_draft_pos":
+                try:
+                    pos = self._client.check_draft_position(payload)
+                finally:
+                    with self._lock:
+                        self._pos_pending = False
+                self.draft_pos_done.emit(pos)
             elif kind == "save":
                 draft, is_draft_confirm = payload
-                res = self._client.save_marker(draft, draft["name"], draft["markdown"])
+                res = self._client.save_marker(
+                    draft,
+                    draft["name"],
+                    draft["markdown"],
+                    require_at_position=is_draft_confirm,
+                )
                 self.save_done.emit(res, draft, is_draft_confirm)

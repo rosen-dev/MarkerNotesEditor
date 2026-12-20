@@ -157,7 +157,64 @@ class ResolveClient:
 
         return LocateResult(status="located", project_name=project_name)
 
-    def save_marker(self, draft: dict[str, Any], name: str, markdown: str) -> SaveResult:
+    def check_draft_position(self, draft: dict[str, Any]) -> str:
+        resolve, project, timeline, _err = self._get_project_and_timeline()
+        if resolve is None:
+            return "disconnected"
+        project_id = str(draft.get("project_id") or "")
+        project_name = str(draft.get("project_name") or "")
+        if project is None or not project_matches(project, project_id, project_name):
+            return "mismatch"
+        if timeline is None:
+            return "moved"
+        timeline_id = str(draft.get("timeline_id") or "")
+        timeline_name = str(draft.get("timeline_name") or "")
+        cur_tl_id = safe_str(timeline, "GetUniqueId")
+        cur_tl_name = safe_str(timeline, "GetName")
+        if timeline_id and cur_tl_id:
+            if cur_tl_id != timeline_id:
+                return "moved"
+        elif timeline_name and cur_tl_name != timeline_name:
+            return "moved"
+        try:
+            current_tc = timeline.GetCurrentTimecode()
+            if not current_tc:
+                return "moved"
+            target_tc = str(draft.get("timecode") or "")
+            if target_tc and current_tc == target_tc:
+                return "at_target"
+            fps_int, is_df = timeline_fps(project, timeline)
+            use_df = is_df or (";" in current_tc)
+            cur_frame = tc_to_frame(current_tc, fps_int, use_df)
+            start_frame_raw = timeline.GetStartFrame()
+            start_frame = int(start_frame_raw) if start_frame_raw is not None else tc_to_frame(
+                safe_str(timeline, "GetStartTimecode"), fps_int, use_df
+            )
+            if cur_frame is None or start_frame is None:
+                return "moved"
+            target_frame = normalize_frame_key(draft["frame_id"])
+            return "at_target" if (cur_frame - start_frame) == target_frame else "moved"
+        except Exception:
+            self._resolve = None
+            return "disconnected"
+
+    def save_marker(
+        self,
+        draft: dict[str, Any],
+        name: str,
+        markdown: str,
+        require_at_position: bool = False,
+    ) -> SaveResult:
+        if require_at_position:
+            pos = self.check_draft_position(draft)
+            if pos == "disconnected":
+                return SaveResult(ok=False, reason="disconnected", error="未连接到 DaVinci Resolve")
+            if pos == "mismatch":
+                project_name = str(draft.get("project_name") or "")
+                return SaveResult(ok=False, reason="mismatch", error=f"当前项目不匹配，请先在 DaVinci 打开《{project_name}》")
+            if pos != "at_target":
+                return SaveResult(ok=False, reason="not_located", error="播放头已离开原位置，请重新定位")
+
         resolve, project, _timeline, err = self._get_project_and_timeline()
         if resolve is None:
             return SaveResult(ok=False, reason="disconnected", error=err)

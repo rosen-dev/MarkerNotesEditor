@@ -16,11 +16,15 @@ def _handle(client: ResolveClient, req: dict[str, Any]) -> dict[str, Any]:
     if cmd == "locate":
         res = client.locate_marker(req.get("draft") or {})
         return {"ok": True, "data": asdict(res)}
+    if cmd == "check_draft_pos":
+        pos = client.check_draft_position(req.get("draft") or {})
+        return {"ok": True, "data": {"status": pos}}
     if cmd == "save":
         res = client.save_marker(
             req.get("draft") or {},
             str(req.get("name") or ""),
             str(req.get("markdown") or ""),
+            require_at_position=bool(req.get("require_at_position")),
         )
         return {"ok": True, "data": asdict(res)}
     return {"ok": False, "error": f"unknown cmd: {cmd}"}
