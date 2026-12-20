@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="editor/vendor/milkdown-bundle.css" />
   <link rel="stylesheet" href="shared/base.css" />
   <link rel="stylesheet" href="chrome/chrome.css" />
+  <link rel="stylesheet" href="overlay/overlay.css" />
   <link rel="stylesheet" href="editor/styles/viewport.css" />
   <link rel="stylesheet" href="editor/styles/footer.css" />
   <link rel="stylesheet" href="editor/styles/editor.css" />
@@ -15,12 +16,16 @@
 <body>
   <div class="app-shell">
     <div id="chromeRoot"></div>
-    <div id="editorRoot"></div>
+    <div class="app-body">
+      <div id="editorRoot"></div>
+      <div id="overlayRoot"></div>
+    </div>
   </div>
 
   <script src="editor/vendor/milkdown-bundle.js"></script>
   <script src="shared/bridge.js"></script>
   <script src="chrome/chrome.js"></script>
   <script src="editor/editor-ui.js"></script>
+  <script src="overlay/overlay.js"></script>
 </body>
 </html>

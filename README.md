@@ -17,10 +17,11 @@ npm --prefix ui/editor run build
 
 ## UI Layout
 
-- `ui/index.html`: assembly entry, two empty containers (`#chromeRoot`, `#editorRoot`) plus script/style references.
+- `ui/index.html`: assembly entry, empty containers (`#chromeRoot`, `#editorRoot`, `#overlayRoot`) plus script/style references.
 - `ui/shared/`: design tokens (`base.css`) and Qt bridge facade (`bridge.js`, `window.appBridge`).
 - `ui/chrome/`: window shell only (drag strip, minimize, close, 8 resize handles). `standalone.html` for isolated testing.
 - `ui/editor/`: everything about the note (Milkdown editor, block drag, source mode, Notes Name, copy button, toast, build config). `standalone.html` for isolated testing.
+- `ui/overlay/`: editor-scoped saving/locking overlay (`window.editorOverlay`: top Notion-style banner + subtle veil + `inert`/keyboard lock). `standalone.html` for isolated testing.
 
 ## Features
 

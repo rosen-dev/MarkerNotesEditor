@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Overlay Standalone</title>
+  <link rel="stylesheet" href="../shared/base.css" />
+  <link rel="stylesheet" href="overlay.css" />
+  <style>
+    .demo-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 12px;
+      background: var(--bg-canvas);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+    .demo-btn {
+      height: 26px;
+      padding: 0 10px;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      background: var(--bg-canvas);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .demo-btn:hover {
+      background: var(--bg-surface);
+    }
+    .demo-editor {
+      padding: 36px 72px;
+      font-size: 15px;
+      color: var(--text-primary);
+    }
+    .demo-input {
+      width: 240px;
+      height: 30px;
+      padding: 0 8px;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="chromeRoot" class="demo-bar">
+      <button type="button" class="demo-btn" id="toggleBtn">显示保存提示</button>
+      <span id="stateText" style="font-size:12px;color:var(--text-secondary);">已解锁</span>
+    </div>
+    <div class="app-body">
+      <div id="editorRoot">
+        <div class="demo-editor">
+          <h2 style="margin-top:0;">画面整体反馈</h2>
+          <p>肤色稍微偏青，建议在 Node 3 中微调 Offset 并保留高光层次。</p>
+          <input type="text" class="demo-input" id="demoInput" value="调色修改意见" />
+        </div>
+      </div>
+      <div id="overlayRoot"></div>
+    </div>
+  </div>
+  <script src="overlay.js"></script>
+  <script>
+    const btn = document.getElementById("toggleBtn");
+    const stateText = document.getElementById("stateText");
+    btn.addEventListener("click", () => {
+      if (window.editorOverlay.isVisible()) {
+        window.editorOverlay.hide();
+        btn.textContent = "显示保存提示";
+        stateText.textContent = "已解锁";
+      } else {
+        window.editorOverlay.show();
+        btn.textContent = "隐藏保存提示";
+        stateText.textContent = "已锁定";
+      }
+    });
+  </script>
+</body>
+</html>
