@@ -10,7 +10,8 @@ from backend.models import LocateResult, MarkerIdentity, PollResult, SaveResult,
 from backend.subprocess_client import SubprocessResolveClient
 from backend.worker import ResolveWorker
 
-POLL_INTERVAL_MS = 400
+FAST_POLL_INTERVAL_MS = 80
+IDLE_POLL_INTERVAL_MS = 500
 DEFAULT_AUTOSAVE_DEBOUNCE_MS = 1000
 
 
@@ -55,7 +56,7 @@ class MarkerNotesController(QObject):
         self._last_empty_hint: str | None = None
 
         self._poll_timer = QTimer(self)
-        self._poll_timer.setInterval(POLL_INTERVAL_MS)
+        self._poll_timer.setInterval(IDLE_POLL_INTERVAL_MS)
         self._poll_timer.timeout.connect(self._on_poll_tick)
 
         self._save_timer = QTimer(self)
@@ -117,6 +118,10 @@ class MarkerNotesController(QObject):
         project = str(draft.get("project_name") or "") if step == "mismatch" else ""
         self._window.show_draft_banner(step, target=target_label(draft), project=project)
 
+    def _set_poll_interval(self, interval_ms: int) -> None:
+        if self._poll_timer.interval() != interval_ms:
+            self._poll_timer.setInterval(interval_ms)
+
     def _on_poll_tick(self) -> None:
         if self._ready and not self._busy():
             self._worker.request_poll()
@@ -124,6 +129,9 @@ class MarkerNotesController(QObject):
     def _on_poll_done(self, res: PollResult) -> None:
         if not self._ready or self._busy():
             return
+        self._set_poll_interval(
+            FAST_POLL_INTERVAL_MS if res.status in ("ok", "no_marker") else IDLE_POLL_INTERVAL_MS
+        )
         if self._dirty:
             moved = res.status != "ok" or res.marker is None or (
                 self._active_marker is not None and res.marker.key != self._active_marker.key
