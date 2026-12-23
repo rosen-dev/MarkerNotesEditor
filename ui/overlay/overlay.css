@@ -10,7 +10,7 @@
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(140, 140, 140, 0.65);
   pointer-events: auto;
   cursor: progress;
   user-select: none;
@@ -43,8 +43,8 @@
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  border: 1.5px solid rgba(120, 119, 116, 0.28);
-  border-top-color: var(--text-secondary);
+  border: 1.5px solid rgba(0, 0, 0, 0.22);
+  border-top-color: var(--text-primary);
   border-radius: 50%;
   animation: overlay-spin 0.8s linear infinite;
 }
@@ -71,7 +71,7 @@
   left: 0;
   width: 32%;
   height: 100%;
-  background: rgba(120, 119, 116, 0.35);
+  background: rgba(0, 0, 0, 0.35);
   animation: overlay-slide 1.4s ease-in-out infinite;
 }
 

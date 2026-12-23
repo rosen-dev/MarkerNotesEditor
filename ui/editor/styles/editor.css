@@ -7,14 +7,14 @@
   --crepe-color-on-surface-variant: var(--text-secondary);
   --crepe-color-outline: var(--text-muted);
   --crepe-color-primary: var(--accent-blue);
-  --crepe-color-secondary: #ecece9;
+  --crepe-color-secondary: #767676;
   --crepe-color-on-secondary: var(--text-primary);
   --crepe-color-inverse: var(--bg-surface);
   --crepe-color-on-inverse: var(--text-primary);
   --crepe-color-inline-code: var(--text-inline-code);
-  --crepe-color-hover: rgba(55, 53, 47, 0.08);
+  --crepe-color-hover: rgba(0, 0, 0, 0.1);
   --crepe-color-selected: var(--bg-selection);
-  --crepe-color-inline-area: rgba(135, 131, 120, 0.25);
+  --crepe-color-inline-area: rgba(0, 0, 0, 0.18);
 
   --crepe-font-title: var(--font-sans);
   --crepe-font-default: var(--font-sans);

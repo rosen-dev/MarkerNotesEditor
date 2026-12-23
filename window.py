@@ -3,90 +3,19 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Callable
-from ctypes import wintypes
 from pathlib import Path
 
-from PyQt6.QtCore import QAbstractNativeEventFilter, QEvent, QObject, Qt, QUrl, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QEvent, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QCloseEvent, QColor, QMoveEvent, QResizeEvent
 from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineCore import QWebEngineSettings
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
+from window_bridge import AppBridge, MouseActivateFilter
 from window_geometry import WindowGeometryStore
 
-WM_MOUSEACTIVATE = 0x0021
-MA_ACTIVATE = 1
 UI_INDEX = Path(__file__).resolve().parent / "ui" / "index.html"
-RESIZE_EDGES = {
-    "n": Qt.Edge.TopEdge,
-    "s": Qt.Edge.BottomEdge,
-    "w": Qt.Edge.LeftEdge,
-    "e": Qt.Edge.RightEdge,
-}
-
-
-class _MouseActivateFilter(QAbstractNativeEventFilter):
-    def nativeEventFilter(self, event_type: object, message: object):
-        if sys.platform.startswith("win") and bytes(event_type) == b"windows_generic_MSG":
-            try:
-                msg = wintypes.MSG.from_address(int(message))
-                if msg.message == WM_MOUSEACTIVATE:
-                    return True, MA_ACTIVATE
-            except Exception:
-                pass
-        return False, 0
-
-
-class AppBridge(QObject):
-    def __init__(self, window: "MarkerNotesWindow") -> None:
-        super().__init__(window)
-        self._window = window
-
-    @pyqtSlot()
-    def minimizeWindow(self) -> None:
-        self._window.showMinimized()
-
-    @pyqtSlot()
-    def closeWindow(self) -> None:
-        self._window.close()
-
-    @pyqtSlot()
-    def startDrag(self) -> None:
-        if handle := self._window.windowHandle():
-            handle.startSystemMove()
-
-    @pyqtSlot(str)
-    def startResize(self, edges: str) -> None:
-        handle = self._window.windowHandle()
-        if handle is None:
-            return
-        edge_flags = Qt.Edge(0)
-        for key, flag in RESIZE_EDGES.items():
-            if key in edges:
-                edge_flags |= flag
-        if edge_flags:
-            handle.startSystemResize(edge_flags)
-
-    @pyqtSlot()
-    def notifyReady(self) -> None:
-        self._window._handle_ui_ready()
-
-    @pyqtSlot(str, str)
-    def notifyChange(self, name: str, markdown: str) -> None:
-        self._window.note_changed.emit(name, markdown)
-
-    @pyqtSlot()
-    def locateDraft(self) -> None:
-        self._window.draft_locate_requested.emit()
-
-    @pyqtSlot()
-    def confirmSaveDraft(self) -> None:
-        self._window.draft_confirm_save_requested.emit()
-
-    @pyqtSlot()
-    def discardDraft(self) -> None:
-        self._window.draft_discard_requested.emit()
 
 
 class MarkerNotesWindow(QWidget):
@@ -94,6 +23,7 @@ class MarkerNotesWindow(QWidget):
     note_changed = pyqtSignal(str, str)
     window_deactivated = pyqtSignal()
     close_requested = pyqtSignal()
+    window_closed = pyqtSignal()
     draft_locate_requested = pyqtSignal()
     draft_confirm_save_requested = pyqtSignal()
     draft_discard_requested = pyqtSignal()
@@ -113,22 +43,23 @@ class MarkerNotesWindow(QWidget):
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
         )
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setWindowTitle("Marker Notes Editor")
         self.resize(820, 640)
         self.setMinimumSize(360, 320)
         self._geometry = WindowGeometryStore(self, settings_path=settings_path)
         self._geometry.restore()
 
-        self._native_filter: _MouseActivateFilter | None = None
+        self._native_filter: MouseActivateFilter | None = None
         if sys.platform.startswith("win"):
             if app := QApplication.instance():
-                self._native_filter = _MouseActivateFilter()
+                self._native_filter = MouseActivateFilter()
                 app.installNativeEventFilter(self._native_filter)
 
         self.web_view = QWebEngineView(self)
         self.web_view.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self.web_page = self.web_view.page()
-        self.web_page.setBackgroundColor(QColor("#FFFFFF"))
+        self.web_page.setBackgroundColor(QColor("#8C8C8C"))
 
         settings = self.web_view.settings()
         settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
@@ -217,12 +148,7 @@ class MarkerNotesWindow(QWidget):
         self._draft_locked = True
         self._apply_readonly()
         payload = json.dumps(
-            {
-                "step": step,
-                "target": target,
-                "project": project,
-                "message": message,
-            },
+            {"step": step, "target": target, "project": project, "message": message},
             ensure_ascii=False,
         )
         self._run_js(f"window.draftBanner && window.draftBanner.show({payload});")
@@ -236,6 +162,25 @@ class MarkerNotesWindow(QWidget):
         msg = json.dumps(message, ensure_ascii=False)
         self._run_js(f"window.editorAPI && window.editorAPI.showToast({msg}, {int(duration_ms)});")
 
+    def show_passive(self) -> None:
+        if self.isVisible() and not self.isMinimized():
+            return
+        if self.isMinimized():
+            self.hide()
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
+
+    def show_active(self) -> None:
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def hide_window(self) -> None:
+        if self.isVisible():
+            self.hide()
+
     def allow_close(self) -> None:
         self._allow_close = True
         if not self._in_close_event:
@@ -248,6 +193,7 @@ class MarkerNotesWindow(QWidget):
                 app.removeNativeEventFilter(self._native_filter)
             self._native_filter = None
         event.accept()
+        self.window_closed.emit()
 
     def moveEvent(self, event: QMoveEvent) -> None:
         super().moveEvent(event)

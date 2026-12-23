@@ -1,19 +1,20 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from typing import Any
 
 from PyQt6.QtCore import QObject, QTimer
 
+from backend.draft_recovery import DraftRecovery
 from backend.draft_store import DraftStore
-from backend.models import LocateResult, MarkerIdentity, PollResult, SaveResult, draft_from_marker, target_label
+from backend.models import MarkerIdentity, PollResult, SaveResult, draft_from_marker
 from backend.resolve_loader import norm_lf
 from backend.subprocess_client import SubprocessResolveClient
 from backend.worker import ResolveWorker
 
 FAST_POLL_INTERVAL_MS = 80
 IDLE_POLL_INTERVAL_MS = 500
-DRAFT_WATCH_INTERVAL_MS = 200
 DEFAULT_AUTOSAVE_DEBOUNCE_MS = 1000
 
 
@@ -39,32 +40,37 @@ class MarkerNotesController(QObject):
         window: Any,
         client: Any | None = None,
         draft_store: DraftStore | None = None,
+        on_status: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__(window)
         self._window = window
         self._client = client or SubprocessResolveClient()
-        self._draft_store = draft_store or DraftStore()
+        self._on_status = on_status
         self._worker = ResolveWorker(self._client)
 
         self._ready = False
         self._saving = False
-        self._locating = False
         self._dirty = False
         self._close_after_save = False
         self._awaiting_snapshot = False
-        self._draft_located = False
-        self._draft: dict[str, Any] | None = None
         self._active_marker: MarkerIdentity | None = None
         self._last_saved: tuple[str, str] = ("", "")
         self._last_empty_hint: str | None = None
 
+        self._recovery = DraftRecovery(
+            parent=self,
+            window=window,
+            worker=self._worker,
+            draft_store=draft_store or DraftStore(),
+            is_saving=lambda: self._saving,
+            on_confirm_save=lambda draft: self._begin_save(draft, is_draft_confirm=True),
+            on_discarded=self._resume_after_discard,
+            on_status=self._notify_status,
+        )
+
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(IDLE_POLL_INTERVAL_MS)
         self._poll_timer.timeout.connect(self._on_poll_tick)
-
-        self._draft_watch_timer = QTimer(self)
-        self._draft_watch_timer.setInterval(DRAFT_WATCH_INTERVAL_MS)
-        self._draft_watch_timer.timeout.connect(self._on_draft_watch_tick)
 
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -80,27 +86,40 @@ class MarkerNotesController(QObject):
         window.draft_discard_requested.connect(self._on_draft_discard)
 
         self._worker.poll_done.connect(self._on_poll_done)
-        self._worker.locate_done.connect(self._on_locate_done)
-        self._worker.draft_pos_done.connect(self._on_draft_pos_done)
         self._worker.save_done.connect(self._on_save_done)
+
+    @property
+    def _draft(self) -> dict[str, Any] | None:
+        return self._recovery.draft
+
+    @property
+    def _draft_located(self) -> bool:
+        return self._recovery.located
 
     def shutdown(self) -> None:
         self._poll_timer.stop()
-        self._draft_watch_timer.stop()
+        self._recovery.stop()
         self._save_timer.stop()
         close_fn = getattr(self._client, "close", None)
         if callable(close_fn):
             close_fn()
         self._worker.stop()
 
+    def can_hide(self) -> bool:
+        return not self._busy()
+
+    def _notify_status(self, text: str) -> None:
+        if self._on_status is not None:
+            self._on_status(text)
+
     def _busy(self) -> bool:
-        return self._draft is not None or self._saving or self._locating
+        return self._recovery.active or self._saving or self._recovery.locating
 
     def _on_ui_ready(self) -> None:
         self._ready = True
-        pending_draft = self._draft_store.load()
+        pending_draft = self._recovery.load_pending()
         if pending_draft is not None:
-            self._enter_draft_mode(pending_draft, step="unlocated")
+            self._enter_draft_mode(pending_draft, step="unlocated", persist=False)
             return
         self._show_empty("正在连接 DaVinci Resolve…")
         self._poll_timer.start()
@@ -115,24 +134,24 @@ class MarkerNotesController(QObject):
         self._dirty = False
         self._save_timer.stop()
         self._window.clear_note(hint)
+        self._window.hide_window()
+        self._notify_status(hint)
 
-    def _show_draft_banner(self, step: str, project: str = "") -> None:
-        if self._draft is None:
-            return
-        proj = (project or str(self._draft.get("project_name") or "")) if step == "mismatch" else ""
-        self._window.show_draft_banner(step, target=target_label(self._draft), project=proj)
-
-    def _enter_draft_mode(self, draft: dict[str, Any], step: str) -> None:
+    def _enter_draft_mode(self, draft: dict[str, Any], step: str, persist: bool) -> None:
         self._poll_timer.stop()
-        self._draft_watch_timer.stop()
         self._save_timer.stop()
-        self._draft_located = False
-        self._draft = draft
         self._dirty = False
         self._active_marker = None
         self._last_empty_hint = None
-        self._window.set_note(str(draft.get("name") or ""), str(draft.get("markdown") or ""))
-        self._show_draft_banner(step)
+        self._recovery.enter(draft, step=step, persist=persist)
+
+    def _resume_after_discard(self) -> None:
+        self._dirty = False
+        self._active_marker = None
+        self._last_saved = ("", "")
+        self._last_empty_hint = None
+        self._poll_timer.start()
+        self._worker.request_poll()
 
     def _set_poll_interval(self, interval_ms: int) -> None:
         if self._poll_timer.interval() != interval_ms:
@@ -173,6 +192,8 @@ class MarkerNotesController(QObject):
         self._last_saved = (res.name, _norm_md(res.markdown))
         self._last_empty_hint = None
         self._window.set_note(res.name, res.markdown)
+        self._window.show_passive()
+        self._notify_status(res.name or res.marker.timecode)
 
     def _on_note_changed(self, name: str, markdown: str) -> None:
         if not self._ready or self._active_marker is None or self._busy():
@@ -191,7 +212,7 @@ class MarkerNotesController(QObject):
             self._flush_current_note(close_after=False)
 
     def _on_close_requested(self) -> None:
-        if self._draft is not None or not self._ready or (self._active_marker is None and not self._saving):
+        if self._recovery.active or not self._ready or (self._active_marker is None and not self._saving):
             self._window.allow_close()
             return
         if self._saving:
@@ -231,7 +252,7 @@ class MarkerNotesController(QObject):
 
     def _begin_save(self, draft: dict[str, Any], is_draft_confirm: bool) -> None:
         self._poll_timer.stop()
-        self._draft_watch_timer.stop()
+        self._recovery.stop()
         self._save_timer.stop()
         self._saving = True
         self._window.show_saving("正在保存 Marker Notes，请勿操作")
@@ -244,12 +265,8 @@ class MarkerNotesController(QObject):
             self._dirty = False
             self._last_saved = (str(draft["name"]), _norm_md(str(draft["markdown"])))
             if is_draft_confirm:
-                self._draft_store.clear()
-                self._draft = None
-                self._draft_located = False
+                self._recovery.clear_after_save()
                 self._last_empty_hint = None
-                self._window.hide_draft_banner()
-                self._window.show_toast("已写回原 Marker")
             if self._close_after_save:
                 self._close_after_save = False
                 self._window.allow_close()
@@ -259,70 +276,15 @@ class MarkerNotesController(QObject):
             return
 
         self._close_after_save = False
-        try:
-            self._draft_store.save(draft)
-        except OSError as exc:
-            self._window.show_toast(f"草稿写入失败：{exc}", 4000)
         step = "mismatch" if res.reason == "mismatch" else "unlocated"
-        self._enter_draft_mode(draft, step=step)
+        self._enter_draft_mode(draft, step=step, persist=True)
         self._window.show_toast(res.error or "保存失败，已锁定本地草稿", 3000)
 
     def _on_draft_locate(self) -> None:
-        if self._draft is None or self._saving or self._locating:
-            return
-        self._draft_watch_timer.stop()
-        self._draft_located = False
-        self._locating = True
-        self._window.show_saving("正在定位到原 Marker…")
-        self._worker.request_locate(self._draft)
-
-    def _on_locate_done(self, res: LocateResult) -> None:
-        self._locating = False
-        self._window.hide_saving()
-        if self._draft is None:
-            return
-        if res.status == "located":
-            self._draft_located = True
-            self._show_draft_banner("located")
-            self._draft_watch_timer.start()
-            return
-        self._draft_located = False
-        step = "mismatch" if res.status == "mismatch" else "unlocated"
-        self._show_draft_banner(step, res.project_name)
-        if res.message:
-            self._window.show_toast(res.message, 3000)
-
-    def _on_draft_watch_tick(self) -> None:
-        if self._draft is None or not self._draft_located or self._saving or self._locating:
-            self._draft_watch_timer.stop()
-            return
-        self._worker.request_check_draft_pos(self._draft)
-
-    def _on_draft_pos_done(self, pos: str) -> None:
-        if self._draft is None or not self._draft_located or self._saving or self._locating:
-            return
-        if pos == "at_target":
-            return
-        self._draft_located = False
-        self._draft_watch_timer.stop()
-        self._show_draft_banner("mismatch" if pos == "mismatch" else "unlocated")
+        self._recovery.request_locate()
 
     def _on_draft_confirm_save(self) -> None:
-        if self._draft is not None and self._draft_located and not self._saving and not self._locating:
-            self._begin_save(self._draft, is_draft_confirm=True)
+        self._recovery.request_confirm_save()
 
     def _on_draft_discard(self) -> None:
-        if self._draft is None or self._saving or self._locating:
-            return
-        self._draft_watch_timer.stop()
-        self._draft_located = False
-        self._draft_store.clear()
-        self._draft = None
-        self._dirty = False
-        self._active_marker = None
-        self._last_saved = ("", "")
-        self._last_empty_hint = None
-        self._window.hide_draft_banner()
-        self._window.show_toast("已放弃草稿")
-        self._poll_timer.start()
-        self._worker.request_poll()
+        self._recovery.request_discard()

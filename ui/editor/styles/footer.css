@@ -39,12 +39,12 @@
 }
 
 .status-btn:hover {
-  background: rgba(55, 53, 47, 0.06);
+  background: rgba(0, 0, 0, 0.08);
   color: var(--text-primary);
 }
 
 .status-btn.active {
-  background: rgba(55, 53, 47, 0.08);
+  background: rgba(0, 0, 0, 0.12);
   color: var(--text-primary);
   font-weight: 500;
 }
@@ -78,7 +78,7 @@
 }
 
 .notes-name-input:hover {
-  background: rgba(55, 53, 47, 0.05);
+  background: rgba(0, 0, 0, 0.08);
 }
 
 .notes-name-input:focus {
@@ -107,8 +107,8 @@
   z-index: 120;
   padding: 6px 14px;
   border-radius: 99px;
-  background: #37352f;
-  color: #ffffff;
+  background: #1f1f1f;
+  color: #f2f2f2;
   font-size: 12px;
   font-weight: 500;
   box-shadow: 0 4px 12px rgba(15, 15, 15, 0.16);

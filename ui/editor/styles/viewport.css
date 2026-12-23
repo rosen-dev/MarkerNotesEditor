@@ -36,14 +36,14 @@
 }
 
 .editor-viewport::-webkit-scrollbar-thumb {
-  background: rgba(55, 53, 47, 0.14);
+  background: rgba(0, 0, 0, 0.24);
   border: 2px solid transparent;
   background-clip: content-box;
   border-radius: 99px;
 }
 
 .editor-viewport::-webkit-scrollbar-thumb:hover {
-  background: rgba(55, 53, 47, 0.28);
+  background: rgba(0, 0, 0, 0.4);
 }
 
 .document-container {

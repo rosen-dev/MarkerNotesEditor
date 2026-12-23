@@ -1,20 +1,12 @@
 from __future__ import annotations
 
-import contextlib
-import json
-import os
-import queue
-import subprocess
-import sys
-import threading
 import time
-from pathlib import Path
 from typing import Any
 
 from backend.models import LocateResult, MarkerIdentity, PollResult, SaveResult
 from backend.resolve_guard import check_resolve_window_state
+from backend.rpc_transport import RpcTransport
 
-ROOT = Path(__file__).resolve().parent.parent
 SETTLE_SECONDS = 1.2
 POLL_TIMEOUT_SEC = 2.5
 LOCATE_TIMEOUT_SEC = 6.0
@@ -37,104 +29,20 @@ class SubprocessResolveClient:
     def __init__(self, settle_seconds: float = SETTLE_SECONDS) -> None:
         self._settle_seconds = settle_seconds
         self._ready_since: float | None = None
-        self._proc: subprocess.Popen[str] | None = None
-        self._lines: queue.Queue[str | None] = queue.Queue()
-        self._proc_lock = threading.Lock()
+        self._transport = RpcTransport()
 
-    def _kill_proc(self) -> None:
-        with self._proc_lock:
-            proc = self._proc
-            self._proc = None
-        if proc is None:
-            return
-        with contextlib.suppress(Exception):
-            if proc.stdin:
-                proc.stdin.close()
-        with contextlib.suppress(Exception):
-            proc.kill()
-        with contextlib.suppress(Exception):
-            proc.wait(timeout=1.0)
+    @property
+    def _proc(self):
+        return self._transport._proc
 
     def close(self) -> None:
-        self._kill_proc()
-
-    def _ensure_proc(self) -> bool:
-        if self._proc is not None and self._proc.poll() is None:
-            return True
-        self._kill_proc()
-        self._lines = queue.Queue()
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        startupinfo = None
-        if sys.platform.startswith("win"):
-            startupinfo = subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= subprocess.STARTF_FORCEOFFFEEDBACK
-        child_env = dict(os.environ)
-        child_env["PYTHONUTF8"] = "1"
-        child_env["PYTHONIOENCODING"] = "utf-8"
-        try:
-            proc = subprocess.Popen(
-                [sys.executable, "-m", "backend.resolve_rpc"],
-                cwd=str(ROOT),
-                env=child_env,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                bufsize=1,
-                creationflags=creationflags,
-                startupinfo=startupinfo,
-            )
-        except Exception:
-            return False
-        self._proc = proc
-        out_q = self._lines
-
-        def reader() -> None:
-            assert proc.stdout is not None
-            try:
-                for line in proc.stdout:
-                    out_q.put(line)
-            except Exception:
-                pass
-            finally:
-                out_q.put(None)
-
-        threading.Thread(target=reader, daemon=True).start()
-        return True
-
-    def _rpc(self, req: dict[str, Any], timeout: float) -> dict[str, Any] | None:
-        if not self._ensure_proc():
-            return None
-        proc = self._proc
-        if proc is None or proc.stdin is None:
-            return None
-        try:
-            proc.stdin.write(json.dumps(req, ensure_ascii=True) + "\n")
-            proc.stdin.flush()
-            line = self._lines.get(timeout=timeout)
-        except Exception:
-            self._kill_proc()
-            return None
-        if not line:
-            self._kill_proc()
-            return None
-        try:
-            resp = json.loads(line)
-        except json.JSONDecodeError:
-            self._kill_proc()
-            return None
-        if not isinstance(resp, dict) or not resp.get("ok"):
-            return None
-        data = resp.get("data")
-        return data if isinstance(data, dict) else None
+        self._transport.close()
 
     def _guard_state(self, wait_settle: bool = True) -> str:
         state = check_resolve_window_state()
         if state != "ready":
             self._ready_since = None
-            self._kill_proc()
+            self._transport.close()
             return state
         now = time.monotonic()
         if self._ready_since is None:
@@ -152,7 +60,7 @@ class SubprocessResolveClient:
         if state in ("starting", "settling"):
             return PollResult(status="no_project", hint="等待 DaVinci Resolve 就绪…")
 
-        data = self._rpc({"cmd": "poll"}, POLL_TIMEOUT_SEC)
+        data = self._transport.call({"cmd": "poll"}, POLL_TIMEOUT_SEC)
         if data is None:
             return PollResult(status="disconnected", hint="未连接到 DaVinci Resolve")
         return _decode_poll(data)
@@ -168,7 +76,7 @@ class SubprocessResolveClient:
                 project_name=project_name,
                 message=f"当前项目不匹配，请先在 DaVinci 打开《{project_name}》",
             )
-        data = self._rpc({"cmd": "locate", "draft": draft}, LOCATE_TIMEOUT_SEC)
+        data = self._transport.call({"cmd": "locate", "draft": draft}, LOCATE_TIMEOUT_SEC)
         if data is None:
             return LocateResult(status="disconnected", project_name=project_name, message="DaVinci 响应超时")
         return LocateResult(
@@ -183,7 +91,7 @@ class SubprocessResolveClient:
             return "disconnected"
         if state in ("project_manager", "starting"):
             return "mismatch"
-        data = self._rpc({"cmd": "check_draft_pos", "draft": draft}, POLL_TIMEOUT_SEC)
+        data = self._transport.call({"cmd": "check_draft_pos", "draft": draft}, POLL_TIMEOUT_SEC)
         if data is None:
             return "disconnected"
         return str(data.get("status") or "moved")
@@ -205,7 +113,7 @@ class SubprocessResolveClient:
                 reason="mismatch",
                 error=f"当前项目不匹配，请先在 DaVinci 打开《{project_name}》",
             )
-        data = self._rpc(
+        data = self._transport.call(
             {
                 "cmd": "save",
                 "draft": draft,

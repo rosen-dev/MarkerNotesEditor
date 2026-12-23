@@ -1,24 +1,24 @@
 :root {
-  --bg-canvas: #ffffff;
-  --bg-surface: #f7f7f5;
-  --bg-code-block: #f7f6f3;
-  --bg-inline-code: rgba(135, 131, 120, 0.15);
-  --bg-selection: rgba(35, 131, 226, 0.18);
+  --bg-canvas: #8c8c8c;
+  --bg-surface: #808080;
+  --bg-code-block: #7e7e7e;
+  --bg-inline-code: rgba(0, 0, 0, 0.14);
+  --bg-selection: rgba(27, 110, 194, 0.36);
 
-  --border-subtle: #ecece9;
-  --border-default: #e3e2de;
-  --border-strong: #cfcec9;
+  --border-subtle: #787878;
+  --border-default: #6d6d6d;
+  --border-strong: #595959;
 
-  --text-primary: #37352f;
-  --text-secondary: #787774;
-  --text-muted: #9b9a97;
-  --text-placeholder: #c7c5bf;
-  --text-inline-code: #eb5757;
-  --accent-blue: #2383e2;
+  --text-primary: #000000;
+  --text-secondary: #1f1f1f;
+  --text-muted: #333333;
+  --text-placeholder: #474747;
+  --text-inline-code: #5c1010;
+  --accent-blue: #1b6ec2;
 
   --shadow-bubble:
-    rgba(15, 15, 15, 0.06) 0 0 0 1px,
-    rgba(15, 15, 15, 0.12) 0 4px 14px;
+    rgba(0, 0, 0, 0.18) 0 0 0 1px,
+    rgba(0, 0, 0, 0.24) 0 4px 14px;
 
   --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", "Microsoft YaHei UI", monospace;

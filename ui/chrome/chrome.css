@@ -44,7 +44,7 @@
 }
 
 .win-btn:hover {
-  background: rgba(55, 53, 47, 0.08);
+  background: rgba(0, 0, 0, 0.12);
   color: var(--text-primary);
 }
 

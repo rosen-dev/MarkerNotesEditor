@@ -28,7 +28,7 @@
 
 .editor-host .milkdown .milkdown-code-block .cm-editor.cm-focused .cm-activeLine,
 .editor-host .milkdown .milkdown-code-block .cm-editor.cm-focused .cm-activeLineGutter {
-  background: rgba(55, 53, 47, 0.035);
+  background: rgba(0, 0, 0, 0.06);
 }
 
 .editor-host .milkdown .milkdown-code-block .tools {
@@ -70,7 +70,7 @@
 }
 
 .editor-host .milkdown .milkdown-toolbar {
-  background: var(--bg-canvas);
+  background: #969696;
   border-radius: 8px;
   box-shadow: var(--shadow-bubble);
 }
@@ -93,7 +93,7 @@
 }
 
 .editor-host .milkdown .milkdown-toolbar .toolbar-item.active {
-  background: rgba(35, 131, 226, 0.14);
+  background: rgba(0, 0, 0, 0.16);
 }
 
 .editor-host .milkdown .milkdown-block-handle .operation-item {
