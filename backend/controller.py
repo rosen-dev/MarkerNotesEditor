@@ -81,20 +81,12 @@ class MarkerNotesController(QObject):
         window.note_changed.connect(self._on_note_changed)
         window.window_deactivated.connect(self._on_window_deactivated)
         window.close_requested.connect(self._on_close_requested)
-        window.draft_locate_requested.connect(self._on_draft_locate)
-        window.draft_confirm_save_requested.connect(self._on_draft_confirm_save)
-        window.draft_discard_requested.connect(self._on_draft_discard)
+        window.draft_locate_requested.connect(self._recovery.request_locate)
+        window.draft_confirm_save_requested.connect(self._recovery.request_confirm_save)
+        window.draft_discard_requested.connect(self._recovery.request_discard)
 
         self._worker.poll_done.connect(self._on_poll_done)
         self._worker.save_done.connect(self._on_save_done)
-
-    @property
-    def _draft(self) -> dict[str, Any] | None:
-        return self._recovery.draft
-
-    @property
-    def _draft_located(self) -> bool:
-        return self._recovery.located
 
     def shutdown(self) -> None:
         self._poll_timer.stop()
@@ -208,7 +200,7 @@ class MarkerNotesController(QObject):
     def _on_window_deactivated(self) -> None:
         if os.getenv("MARKER_DISABLE_BLUR_SAVE") == "1":
             return
-        if self._ready and self._active_marker is not None and not self._busy():
+        if self._ready and self._dirty and self._active_marker is not None and not self._busy():
             self._flush_current_note(close_after=False)
 
     def _on_close_requested(self) -> None:
@@ -279,12 +271,3 @@ class MarkerNotesController(QObject):
         step = "mismatch" if res.reason == "mismatch" else "unlocated"
         self._enter_draft_mode(draft, step=step, persist=True)
         self._window.show_toast(res.error or "保存失败，已锁定本地草稿", 3000)
-
-    def _on_draft_locate(self) -> None:
-        self._recovery.request_locate()
-
-    def _on_draft_confirm_save(self) -> None:
-        self._recovery.request_confirm_save()
-
-    def _on_draft_discard(self) -> None:
-        self._recovery.request_discard()

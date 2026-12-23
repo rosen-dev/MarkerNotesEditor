@@ -16,6 +16,11 @@
   line-height: 1.4;
 }
 
+html.transparent-canvas .draft-banner {
+  border-left: 1px solid var(--border-default);
+  border-right: 1px solid var(--border-default);
+}
+
 .draft-banner[hidden] {
   display: none;
 }

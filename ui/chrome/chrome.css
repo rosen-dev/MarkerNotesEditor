@@ -12,13 +12,18 @@
   flex-shrink: 0;
   user-select: none;
   contain: layout style;
-  transition: opacity 0.12s ease;
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.transparent-canvas .window-bar {
+  border-top: 1px solid var(--border-default);
+  border-left: 1px solid var(--border-default);
+  border-right: 1px solid var(--border-default);
 }
 
 body.ui-minimal .window-bar {
   opacity: 0;
   pointer-events: none;
-  border-bottom-color: transparent;
 }
 
 .window-drag-area {
@@ -73,3 +78,12 @@ body.ui-minimal .window-bar {
 .win-resize-ne { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
 .win-resize-sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
 .win-resize-se { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+
+body.ui-minimal .win-resize-n { top: 36px; }
+body.ui-minimal .win-resize-s { bottom: 36px; }
+body.ui-minimal .win-resize-w,
+body.ui-minimal .win-resize-e { top: 44px; bottom: 44px; }
+body.ui-minimal .win-resize-nw,
+body.ui-minimal .win-resize-ne { top: 36px; }
+body.ui-minimal .win-resize-sw,
+body.ui-minimal .win-resize-se { bottom: 36px; }

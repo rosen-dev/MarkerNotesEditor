@@ -29,8 +29,8 @@
 }
 
 .editor-host .milkdown .ProseMirror {
-  padding: 0 0 120px 0;
-  min-height: 240px;
+  padding: 0;
+  min-height: 0;
   line-height: 1.72;
   color: var(--text-primary);
   caret-color: var(--text-primary);
@@ -95,8 +95,8 @@
 .source-editor {
   flex: 1;
   width: 100%;
-  min-height: 240px;
-  padding: 2px 0 120px 0;
+  min-height: 0;
+  padding: 2px 0 0 0;
   border: none;
   outline: none;
   box-shadow: none;

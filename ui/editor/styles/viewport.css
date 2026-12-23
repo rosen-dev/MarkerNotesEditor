@@ -8,6 +8,19 @@
   contain: layout style;
 }
 
+html.transparent-canvas .editor-viewport {
+  border-left: 1px solid var(--border-default);
+  border-right: 1px solid var(--border-default);
+  border-top: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.transparent-canvas body.ui-minimal .editor-viewport {
+  border-top-color: var(--border-default);
+  border-bottom-color: var(--border-default);
+}
+
 .editor-viewport.is-readonly {
   cursor: default;
 }
@@ -17,7 +30,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 200px;
+  min-height: 0;
   color: var(--text-muted);
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
   font-size: 13px;
@@ -51,7 +64,7 @@
   max-width: 820px;
   min-height: 100%;
   margin: 0 auto;
-  padding: 10px clamp(20px, 4.5vw, 42px) 64px;
+  padding: 8px clamp(20px, 4.5vw, 42px) 10px;
   display: flex;
   flex-direction: column;
 }
@@ -66,7 +79,7 @@
 .markdown-host,
 .editor-host {
   flex: 1;
-  min-height: 240px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }

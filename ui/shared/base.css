@@ -68,6 +68,13 @@ input {
   border: 1px solid var(--border-default);
 }
 
+html.transparent-canvas,
+html.transparent-canvas body,
+html.transparent-canvas .app-shell {
+  background: transparent;
+  border: none;
+}
+
 .app-body {
   position: relative;
   flex: 1;

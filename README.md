@@ -25,7 +25,8 @@ npm --prefix ui/editor run build
   - `main.py`: application entry point assembling `MarkerNotesWindow`, `SystemTrayController`, and `MarkerNotesController`.
 - **UI Layer (`ui/`, pure UI with zero business logic)**:
   - **Desktop Window Shell (`ui/shell/`)**:
-    - `ui/shell/window.py`: frameless always-on-top PyQt6 WebEngine window, auto show/hide without stealing focus, minimal reading mode, and public UI API.
+    - `ui/shell/window.py`: frameless always-on-top PyQt6 WebEngine window, auto show/hide without stealing focus, and public UI API.
+    - `ui/shell/window_chrome.py`: translucent fade-out chrome mask and post-fade click-through hit-test region.
     - `ui/shell/window_bridge.py`: `QWebChannel` bridge and Win32 `MouseActivateFilter`.
     - `ui/shell/window_geometry.py`: `QSettings` window position/size persistence with multi-monitor bounds check.
     - `ui/shell/tray.py`: system tray icon, show/hide toggle, and safe quit trigger.

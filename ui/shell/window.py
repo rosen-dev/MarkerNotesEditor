@@ -13,6 +13,7 @@ from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from ui.shell.window_bridge import AppBridge, MouseActivateFilter
+from ui.shell.window_chrome import CHROME_HEIGHT, TOP_BAR_HEIGHT, WindowChromeMask
 from ui.shell.window_geometry import WindowGeometryStore
 
 UI_INDEX = Path(__file__).resolve().parent.parent / "index.html"
@@ -45,11 +46,12 @@ class MarkerNotesWindow(QWidget):
             | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowTitle("Marker Notes Editor")
-        self.resize(820, 640)
-        self.setMinimumSize(360, 320)
+        self._chrome = WindowChromeMask(self)
+        self._chrome.apply_initial_size()
         self._geometry = WindowGeometryStore(self, settings_path=settings_path)
-        self._geometry.restore()
+        self._geometry.restore(chrome_top=TOP_BAR_HEIGHT, chrome_height=CHROME_HEIGHT)
 
         self._native_filter: MouseActivateFilter | None = None
         if sys.platform.startswith("win"):
@@ -58,9 +60,10 @@ class MarkerNotesWindow(QWidget):
                 app.installNativeEventFilter(self._native_filter)
 
         self.web_view = QWebEngineView(self)
-        self.web_view.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+        self.web_view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.web_view.setStyleSheet("background: transparent;")
         self.web_page = self.web_view.page()
-        self.web_page.setBackgroundColor(QColor("#8C8C8C"))
+        self.web_page.setBackgroundColor(QColor(0, 0, 0, 0))
 
         settings = self.web_view.settings()
         settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
@@ -98,16 +101,19 @@ class MarkerNotesWindow(QWidget):
         self._pending_js = []
         for script, callback in pending:
             self._exec_js(script, callback)
-        self._sync_minimal_ui()
+        self._sync_minimal_ui(immediate=not self.isVisible())
         self.ui_ready.emit()
 
-    def _sync_minimal_ui(self) -> None:
-        minimal = not self.isActiveWindow() and not self._draft_locked
+    def _apply_minimal_ui(self, minimal: bool, immediate: bool = False) -> None:
+        self._chrome.set_minimal(minimal, immediate=immediate)
         if self._minimal_ui is minimal:
             return
         self._minimal_ui = minimal
         flag = "true" if minimal else "false"
         self._run_js(f"document.body && document.body.classList.toggle('ui-minimal', {flag});")
+
+    def _sync_minimal_ui(self, immediate: bool = False) -> None:
+        self._apply_minimal_ui(not self.isActiveWindow() and not self._draft_locked, immediate=immediate)
 
     def _apply_readonly(self) -> None:
         effective = self._empty_locked or self._draft_locked or self._requested_readonly
@@ -175,21 +181,22 @@ class MarkerNotesWindow(QWidget):
         self._run_js(f"window.editorAPI && window.editorAPI.showToast({msg}, {int(duration_ms)});")
 
     def show_passive(self) -> None:
-        self._sync_minimal_ui()
         if self.isVisible() and not self.isMinimized():
+            self._sync_minimal_ui()
             return
         if self.isMinimized():
             self.hide()
             self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self._sync_minimal_ui(immediate=True)
         self.show()
 
     def show_active(self) -> None:
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self._apply_minimal_ui(False, immediate=True)
         self.show()
         self.raise_()
         self.activateWindow()
-        self._sync_minimal_ui()
 
     def hide_window(self) -> None:
         if self.isVisible():
@@ -215,6 +222,7 @@ class MarkerNotesWindow(QWidget):
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
+        self._chrome.update_mask()
         self._geometry.schedule_save()
 
     def changeEvent(self, event: QEvent) -> None:

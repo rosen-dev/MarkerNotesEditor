@@ -116,8 +116,10 @@
     if (isLocked()) return;
     if (
       e.target === editorViewport ||
+      e.target === editorHost ||
       e.target.classList.contains("document-container") ||
-      e.target.classList.contains("markdown-host")
+      e.target.classList.contains("markdown-host") ||
+      e.target.classList.contains("milkdown")
     ) {
       e.preventDefault();
       focusEditor();
