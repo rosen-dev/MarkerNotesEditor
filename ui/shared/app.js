@@ -22,4 +22,17 @@
       }
     });
   }
+
+  const isStatusInput = (el) =>
+    Boolean(el && typeof el.matches === "function" && el.matches(".status-bar input, .status-bar textarea"));
+
+  document.addEventListener("focusin", (e) => {
+    if (isStatusInput(e.target)) bridge.setChromePinned(true);
+  });
+
+  document.addEventListener("focusout", (e) => {
+    if (isStatusInput(e.target) && !isStatusInput(e.relatedTarget)) {
+      bridge.setChromePinned(false);
+    }
+  });
 })();

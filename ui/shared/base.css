@@ -75,6 +75,10 @@ html.transparent-canvas .app-shell {
   border: none;
 }
 
+html.transparent-canvas body.ui-resizing .app-shell {
+  background: var(--bg-canvas);
+}
+
 .app-body {
   position: relative;
   flex: 1;

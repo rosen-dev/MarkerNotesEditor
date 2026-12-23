@@ -21,6 +21,7 @@
     closeWindow: () => (native ? native.closeWindow() : window.close()),
     startDrag: () => native?.startDrag(),
     startResize: (edges) => native?.startResize(edges),
+    setChromePinned: (pinned) => callNative("setChromePinned", [Boolean(pinned)]),
     notifyReady: () => callNative("notifyReady", []),
     notifyChange: (name, markdown) => callNative("notifyChange", [name, markdown]),
     locateDraft: () => callNative("locateDraft", []),

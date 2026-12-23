@@ -27,6 +27,10 @@ body.ui-minimal .status-bar {
   pointer-events: none;
 }
 
+body.ui-resizing .status-bar {
+  visibility: hidden;
+}
+
 .bar-sep {
   width: 1px;
   height: 14px;
