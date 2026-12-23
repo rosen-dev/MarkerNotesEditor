@@ -17,6 +17,7 @@ import { placeholder } from "@milkdown/crepe/feature/placeholder";
 import { table } from "@milkdown/crepe/feature/table";
 import { toolbar } from "@milkdown/crepe/feature/toolbar";
 import { editorViewCtx } from "@milkdown/kit/core";
+import { trailingConfig } from "@milkdown/kit/plugin/trailing";
 import { gapCursor } from "@milkdown/kit/prose/gapcursor";
 import { $prose } from "@milkdown/kit/utils";
 import { createBlockDragPlugin } from "./block-drag.js";
@@ -61,7 +62,21 @@ class MilkdownEditor {
       });
     });
 
-    this.crepe.editor.use(nativeGapCursor).use(blockDragPlugin);
+    this.crepe.editor
+      .config((ctx) => {
+        ctx.update(trailingConfig.key, (prev) => ({
+          ...prev,
+          shouldAppend: (lastNode) => {
+            if (!lastNode) return false;
+            if (["heading", "paragraph", "bullet_list", "ordered_list"].includes(lastNode.type.name)) {
+              return false;
+            }
+            return true;
+          },
+        }));
+      })
+      .use(nativeGapCursor)
+      .use(blockDragPlugin);
     this.crepe.create().then(() => {
       this._ready = true;
       if (this._doc !== initialDoc) {

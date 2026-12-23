@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const EDGES = ["n", "s", "w", "e", "nw", "ne", "sw", "se"];
+  const EDGES = ["w", "e"];
 
   const root = document.getElementById("chromeRoot");
   root.innerHTML = `

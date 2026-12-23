@@ -22,6 +22,8 @@
     startDrag: () => native?.startDrag(),
     startResize: (edges) => native?.startResize(edges),
     setChromePinned: (pinned) => callNative("setChromePinned", [Boolean(pinned)]),
+    setContentHeight: (editorHeight, extraHeight) =>
+      callNative("setContentHeight", [Math.round(editorHeight || 0), Math.round(extraHeight || 0)]),
     notifyReady: () => callNative("notifyReady", []),
     notifyChange: (name, markdown) => callNative("notifyChange", [name, markdown]),
     locateDraft: () => callNative("locateDraft", []),

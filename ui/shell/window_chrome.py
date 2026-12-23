@@ -13,7 +13,6 @@ MIN_WINDOW_WIDTH = 360
 MIN_EDITOR_HEIGHT = 84
 MIN_WINDOW_HEIGHT = MIN_EDITOR_HEIGHT + CHROME_HEIGHT
 DEFAULT_WINDOW_WIDTH = 820
-DEFAULT_WINDOW_HEIGHT = 640
 FADE_MASK_DELAY_MS = 220
 HOVER_WATCH_MS = 60
 HOVER_LEAVE_DELAY_MS = 60
@@ -34,7 +33,7 @@ class WindowChromeMask:
 
     def apply_initial_size(self) -> None:
         self._widget.setMinimumSize(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
-        self._widget.resize(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
+        self._widget.resize(DEFAULT_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
 
     def set_minimal(self, minimal: bool, immediate: bool = False) -> None:
         if not minimal:

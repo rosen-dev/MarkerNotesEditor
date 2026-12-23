@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from PyQt6.QtCore import QByteArray, QRect, QSettings, QTimer
+from PyQt6.QtCore import QByteArray, QSettings, QTimer
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QWidget
 
@@ -15,19 +15,19 @@ def default_settings_path() -> Path:
     return Path.home() / ".marker_notes_editor" / "window.ini"
 
 
-def _parse_rect(raw: object) -> QRect | None:
+def _parse_ints(raw: object, count: int) -> tuple[int, ...] | None:
     if not isinstance(raw, str):
         return None
     parts = raw.split(",")
-    if len(parts) != 4:
+    if len(parts) != count:
         return None
     try:
-        x, y, w, h = (int(p.strip()) for p in parts)
+        vals = tuple(int(p.strip()) for p in parts)
     except ValueError:
         return None
-    if w <= 0 or h <= 0:
+    if vals[2] <= 0:
         return None
-    return QRect(x, y, w, h)
+    return vals
 
 
 class WindowGeometryStore:
@@ -47,37 +47,45 @@ class WindowGeometryStore:
             geo = screen.availableGeometry()
             self._widget.move(
                 max(geo.x(), geo.x() + (geo.width() - self._widget.width()) // 2),
-                max(geo.y(), geo.y() + (geo.height() - self._widget.height()) // 2),
+                max(geo.y(), geo.y() + (geo.height() - self._widget.height()) // 3),
             )
 
     def is_on_any_screen(self) -> bool:
         frame = self._widget.frameGeometry()
         return any(screen.availableGeometry().intersects(frame) for screen in QGuiApplication.screens())
 
-    def restore(self, chrome_top: int = 0, chrome_height: int = 0) -> None:
+    def restore(self, chrome_top: int = 0) -> None:
         self._restoring = True
         try:
+            min_w = self._widget.minimumWidth()
+            min_h = self._widget.minimumHeight()
             restored = False
-            rect = _parse_rect(self._settings.value("window_rect"))
-            if rect is not None:
-                w = max(self._widget.minimumWidth(), rect.width())
-                h = max(self._widget.minimumHeight(), rect.height())
-                self._widget.setGeometry(rect.x(), rect.y(), w, h)
+            bounds = _parse_ints(self._settings.value("window_bounds"), 3)
+            if bounds is not None:
+                x, y, w = bounds
+                self._widget.setGeometry(x, y, max(min_w, w), min_h)
                 restored = True
             else:
-                ed = _parse_rect(self._settings.value("editor_rect"))
-                if ed is not None:
-                    w = max(self._widget.minimumWidth(), ed.width())
-                    h = max(self._widget.minimumHeight(), ed.height() + chrome_height)
-                    self._widget.setGeometry(ed.x(), ed.y() - chrome_top, w, h)
+                rect = _parse_ints(self._settings.value("window_rect"), 4)
+                if rect is not None:
+                    x, y, w, _ = rect
+                    self._widget.setGeometry(x, y, max(min_w, w), min_h)
                     restored = True
                 else:
-                    saved = self._settings.value("geometry")
-                    restored = (
-                        isinstance(saved, QByteArray)
-                        and not saved.isEmpty()
-                        and self._widget.restoreGeometry(saved)
-                    )
+                    ed = _parse_ints(self._settings.value("editor_rect"), 4)
+                    if ed is not None:
+                        x, y, w, _ = ed
+                        self._widget.setGeometry(x, y - chrome_top, max(min_w, w), min_h)
+                        restored = True
+                    else:
+                        saved = self._settings.value("geometry")
+                        if (
+                            isinstance(saved, QByteArray)
+                            and not saved.isEmpty()
+                            and self._widget.restoreGeometry(saved)
+                        ):
+                            self._widget.resize(max(min_w, self._widget.width()), min_h)
+                            restored = True
             if not restored or not self.is_on_any_screen():
                 self.center_on_primary_screen()
         finally:
@@ -92,5 +100,8 @@ class WindowGeometryStore:
         if self._restoring or self._widget.isMinimized():
             return
         r = self._widget.geometry()
-        self._settings.setValue("window_rect", f"{r.x()},{r.y()},{r.width()},{r.height()}")
+        self._settings.setValue("window_bounds", f"{r.x()},{r.y()},{r.width()}")
+        self._settings.remove("window_rect")
+        self._settings.remove("editor_rect")
+        self._settings.remove("geometry")
         self._settings.sync()

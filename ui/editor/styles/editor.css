@@ -29,6 +29,7 @@
 }
 
 .editor-host .milkdown .ProseMirror {
+  display: flow-root;
   padding: 0;
   min-height: 0;
   line-height: 1.72;

@@ -16,11 +16,11 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
+from ui.shell.auto_height import WindowAutoHeight
 from ui.shell.resize_overlay import WindowResizeController
 from ui.shell.web_host import WebViewHost
 from ui.shell.window_bridge import AppBridge, MouseActivateFilter
 from ui.shell.window_chrome import (
-    CHROME_HEIGHT,
     TOP_BAR_HEIGHT,
     WindowChromeMask,
     WindowHoverTracker,
@@ -65,7 +65,7 @@ class MarkerNotesWindow(QWidget):
         self._chrome = WindowChromeMask(self)
         self._chrome.apply_initial_size()
         self._geometry = WindowGeometryStore(self, settings_path=settings_path)
-        self._geometry.restore(chrome_top=TOP_BAR_HEIGHT, chrome_height=CHROME_HEIGHT)
+        self._geometry.restore(chrome_top=TOP_BAR_HEIGHT)
 
         self.bridge = AppBridge(self)
         self._web = WebViewHost(self, self.bridge, UI_INDEX)
@@ -89,6 +89,10 @@ class MarkerNotesWindow(QWidget):
             source=self.web_view,
             set_resizing_class=lambda active: self._web.set_body_class("ui-resizing", active),
             on_state_change=self._on_resize_state_change,
+        )
+        self._auto_height = WindowAutoHeight(
+            self,
+            is_suspended=lambda: self._resize_ctrl.is_active,
         )
 
         self._native_filter: MouseActivateFilter | None = None
@@ -151,7 +155,11 @@ class MarkerNotesWindow(QWidget):
     def _on_resize_state_change(self) -> None:
         self._sync_minimal_ui()
         if not self._resize_ctrl.is_active:
+            self._auto_height.sync()
             self._hover.recheck()
+
+    def _set_content_height(self, editor_height: int, extra_height: int) -> None:
+        self._auto_height.update(editor_height, extra_height)
 
     def _set_chrome_pinned(self, pinned: bool) -> None:
         value = bool(pinned)
@@ -212,12 +220,14 @@ class MarkerNotesWindow(QWidget):
         if self.isMinimized():
             self.hide()
             self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self._auto_height.sync()
         self._sync_minimal_ui(immediate=True)
         self.show()
 
     def show_active(self) -> None:
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self._auto_height.sync()
         self._sync_minimal_ui(immediate=True)
         self.show()
         self.raise_()
@@ -263,13 +273,16 @@ class MarkerNotesWindow(QWidget):
     def moveEvent(self, event: QMoveEvent) -> None:
         super().moveEvent(event)
         self._resize_ctrl.sync_geometry(self.width(), self.height())
+        if not self._resize_ctrl.is_active:
+            self._auto_height.sync()
         self._geometry.schedule_save()
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._resize_ctrl.sync_geometry(self.width(), self.height())
         self._chrome.update_mask()
-        self._geometry.schedule_save()
+        if not self._auto_height.is_applying:
+            self._geometry.schedule_save()
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)

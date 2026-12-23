@@ -10,11 +10,76 @@
   let emptyState = false;
   let suppressChange = false;
   let ready = false;
+  let lastReportedHeight = -1;
+  let heightRaf = 0;
+  let lastViewportWidth = 0;
+  let pmObserver = null;
   const changeListeners = [];
   const readyListeners = [];
+  const heightListeners = [];
 
   const isLocked = () => readonly || emptyState;
   const currentMarkdown = () => (sourceMode ? sourceEditor.value : editor.getMarkdown());
+
+  function measureContentHeight() {
+    const vpStyle = getComputedStyle(editorViewport);
+    const vpBorders =
+      (parseFloat(vpStyle.borderTopWidth) || 0) +
+      (parseFloat(vpStyle.borderBottomWidth) || 0);
+    if (emptyState) {
+      return Math.ceil(vpBorders);
+    }
+    const docContainer = editorViewport.firstElementChild;
+    const docStyle = docContainer ? getComputedStyle(docContainer) : null;
+    const docPad = docStyle
+      ? (parseFloat(docStyle.paddingTop) || 0) + (parseFloat(docStyle.paddingBottom) || 0)
+      : 0;
+    let innerHeight = 0;
+    if (sourceMode) {
+      const prevScroll = sourceEditor.scrollTop;
+      sourceEditor.style.flex = "0 0 auto";
+      sourceEditor.style.height = "0px";
+      innerHeight = sourceEditor.scrollHeight;
+      sourceEditor.style.flex = "";
+      sourceEditor.style.height = "";
+      sourceEditor.scrollTop = prevScroll;
+    } else {
+      const pm = editorHost.querySelector(".ProseMirror");
+      if (pm) {
+        innerHeight = pm.getBoundingClientRect().height;
+      }
+    }
+    return Math.ceil(vpBorders + docPad + innerHeight + 0.5);
+  }
+
+  function emitContentHeight(force) {
+    const h = measureContentHeight();
+    if (!force && h === lastReportedHeight) return;
+    lastReportedHeight = h;
+    heightListeners.forEach((fn) => fn(h));
+  }
+
+  function scheduleContentHeight() {
+    if (heightRaf) return;
+    if (document.hidden) {
+      emitContentHeight(false);
+      return;
+    }
+    heightRaf = requestAnimationFrame(() => {
+      heightRaf = 0;
+      emitContentHeight(false);
+    });
+  }
+
+  function observeProseMirror() {
+    if (typeof ResizeObserver === "undefined" || pmObserver) return;
+    const pm = editorHost.querySelector(".ProseMirror");
+    if (!pm) return;
+    pmObserver = new ResizeObserver(() => {
+      if (!sourceMode && !emptyState) scheduleContentHeight();
+    });
+    pmObserver.observe(pm);
+  }
 
   const emitChange = (markdownOverride) => {
     if (suppressChange || isLocked()) return;
@@ -29,10 +94,15 @@
     parent: editorHost,
     initialDoc: "",
     onChange: (md) => {
-      if (!sourceMode) emitChange(md);
+      if (!sourceMode) {
+        emitChange(md);
+        scheduleContentHeight();
+      }
     },
     onReady: () => {
       ready = true;
+      observeProseMirror();
+      emitContentHeight(true);
       readyListeners.forEach((fn) => fn());
     },
   });
@@ -65,6 +135,8 @@
     } finally {
       suppressChange = false;
     }
+    emitContentHeight(false);
+    scheduleContentHeight();
   }
 
   function toggleSourceMode() {
@@ -100,6 +172,9 @@
     }
     syncInteractive();
     resetScroll();
+    observeProseMirror();
+    emitContentHeight(false);
+    scheduleContentHeight();
   }
 
   function clearNote(hint) {
@@ -117,6 +192,7 @@
     }
     syncInteractive();
     resetScroll();
+    emitContentHeight(false);
   }
 
   editorViewport.addEventListener("mousedown", (e) => {
@@ -145,8 +221,21 @@
   });
 
   sourceEditor.addEventListener("input", () => {
-    if (sourceMode) emitChange(sourceEditor.value);
+    if (sourceMode) {
+      emitChange(sourceEditor.value);
+      scheduleContentHeight();
+    }
   });
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => {
+      const w = Math.round(editorViewport.clientWidth);
+      if (w !== lastViewportWidth) {
+        lastViewportWidth = w;
+        if (sourceMode && !emptyState) scheduleContentHeight();
+      }
+    }).observe(editorViewport);
+  }
 
   sourceModeBtn.addEventListener("click", toggleSourceMode);
   copyMarkdownBtn.addEventListener("click", () => {
@@ -173,10 +262,18 @@
     setNote,
     clearNote,
     getNote: () => ({ name: notesNameInput.value, markdown: currentMarkdown() }),
+    getContentHeight: measureContentHeight,
     setReadonly,
     showToast: view.showToast,
     onChange: (fn) => {
       if (typeof fn === "function") changeListeners.push(fn);
+    },
+    onContentHeightChange: (fn) => {
+      if (typeof fn !== "function") return;
+      heightListeners.push(fn);
+      if (ready) {
+        queueMicrotask(() => fn(measureContentHeight()));
+      }
     },
     onReady: (fn) => {
       if (typeof fn !== "function") return;

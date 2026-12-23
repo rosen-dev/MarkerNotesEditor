@@ -14,8 +14,6 @@ WM_ENTERSIZEMOVE = 0x0231
 WM_EXITSIZEMOVE = 0x0232
 MA_ACTIVATE = 1
 RESIZE_EDGES = {
-    "n": Qt.Edge.TopEdge,
-    "s": Qt.Edge.BottomEdge,
     "w": Qt.Edge.LeftEdge,
     "e": Qt.Edge.RightEdge,
 }
@@ -115,6 +113,10 @@ class AppBridge(QObject):
     @pyqtSlot(bool)
     def setChromePinned(self, pinned: bool) -> None:
         self._window._set_chrome_pinned(pinned)
+
+    @pyqtSlot(int, int)
+    def setContentHeight(self, editor_height: int, extra_height: int) -> None:
+        self._window._set_content_height(editor_height, extra_height)
 
     @pyqtSlot()
     def notifyReady(self) -> None:
