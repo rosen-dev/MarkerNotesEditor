@@ -14,9 +14,11 @@
   let heightRaf = 0;
   let lastViewportWidth = 0;
   let pmObserver = null;
+  let slashOpenOnKeydown = false;
   const changeListeners = [];
   const readyListeners = [];
   const heightListeners = [];
+  const exitListeners = [];
 
   const isLocked = () => readonly || emptyState;
   const currentMarkdown = () => (sourceMode ? sourceEditor.value : editor.getMarkdown());
@@ -113,6 +115,18 @@
       sourceEditor.focus();
     } else {
       editor.focus();
+    }
+  };
+
+  const focusEditorEnd = () => {
+    if (isLocked()) return;
+    if (sourceMode) {
+      sourceEditor.focus();
+      const end = sourceEditor.value.length;
+      sourceEditor.setSelectionRange(end, end);
+      sourceEditor.scrollTop = sourceEditor.scrollHeight;
+    } else {
+      editor.focusEnd();
     }
   };
 
@@ -246,11 +260,41 @@
       .catch(() => view.showToast("复制失败"));
   });
 
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape") {
+        slashOpenOnKeydown = Boolean(document.querySelector('.milkdown-slash-menu[data-show="true"]'));
+      }
+    },
+    true
+  );
+
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === "/") {
       if (emptyState) return;
       e.preventDefault();
       toggleSourceMode();
+      return;
+    }
+    if (
+      e.key === "Escape" &&
+      !e.isComposing &&
+      e.keyCode !== 229 &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.shiftKey
+    ) {
+      const wasSlashOpen = slashOpenOnKeydown;
+      slashOpenOnKeydown = false;
+      if (wasSlashOpen || isLocked()) return;
+      const inProseMirror = Boolean(
+        !sourceMode && e.target && typeof e.target.closest === "function" && e.target.closest(".ProseMirror")
+      );
+      if (e.defaultPrevented && !inProseMirror) return;
+      e.preventDefault();
+      exitListeners.forEach((fn) => fn());
     }
   });
 
@@ -263,10 +307,14 @@
     clearNote,
     getNote: () => ({ name: notesNameInput.value, markdown: currentMarkdown() }),
     getContentHeight: measureContentHeight,
+    focusEnd: focusEditorEnd,
     setReadonly,
     showToast: view.showToast,
     onChange: (fn) => {
       if (typeof fn === "function") changeListeners.push(fn);
+    },
+    onExitRequested: (fn) => {
+      if (typeof fn === "function") exitListeners.push(fn);
     },
     onContentHeightChange: (fn) => {
       if (typeof fn !== "function") return;

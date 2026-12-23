@@ -24,6 +24,9 @@
   if (editorAPI) {
     editorAPI.onReady(() => bridge.notifyReady());
     editorAPI.onChange(({ name, markdown }) => bridge.notifyChange(name, markdown));
+    if (typeof editorAPI.onExitRequested === "function") {
+      editorAPI.onExitRequested(() => bridge.requestExitEdit());
+    }
     if (typeof editorAPI.onContentHeightChange === "function") {
       editorAPI.onContentHeightChange((height) => {
         latestEditorHeight = Math.max(0, Math.ceil(height || 0));

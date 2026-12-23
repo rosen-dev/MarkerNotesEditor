@@ -19,6 +19,7 @@ import { toolbar } from "@milkdown/crepe/feature/toolbar";
 import { editorViewCtx } from "@milkdown/kit/core";
 import { trailingConfig } from "@milkdown/kit/plugin/trailing";
 import { gapCursor } from "@milkdown/kit/prose/gapcursor";
+import { Selection } from "@milkdown/kit/prose/state";
 import { $prose } from "@milkdown/kit/utils";
 import { createBlockDragPlugin } from "./block-drag.js";
 
@@ -113,6 +114,16 @@ class MilkdownEditor {
     if (!this._ready || this._readonly) return;
     this.crepe.editor.action((ctx) => {
       ctx.get(editorViewCtx).focus();
+    });
+  }
+
+  focusEnd() {
+    if (!this._ready || this._readonly) return;
+    this.crepe.editor.action((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      const tr = view.state.tr.setSelection(Selection.atEnd(view.state.doc)).scrollIntoView();
+      view.dispatch(tr);
+      view.focus();
     });
   }
 }

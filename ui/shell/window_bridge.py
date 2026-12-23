@@ -127,6 +127,10 @@ class AppBridge(QObject):
         self._window.note_changed.emit(name, markdown)
 
     @pyqtSlot()
+    def requestExitEdit(self) -> None:
+        self._window.edit_exit_requested.emit()
+
+    @pyqtSlot()
     def locateDraft(self) -> None:
         self._window.draft_locate_requested.emit()
 

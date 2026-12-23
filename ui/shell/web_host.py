@@ -101,6 +101,9 @@ class WebViewHost:
         self._requested_readonly = bool(readonly)
         self._apply_readonly()
 
+    def focus_editor_end(self) -> None:
+        self.run_js("window.editorAPI && window.editorAPI.focusEnd && window.editorAPI.focusEnd();")
+
     def show_saving(self, text: str = "") -> None:
         arg = json.dumps(text, ensure_ascii=False) if text else ""
         self.run_js(f"window.editorOverlay && window.editorOverlay.show({arg});")

@@ -7,6 +7,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+SW_RESTORE = 9
 PM_TITLES = ("Project Manager", "项目管理器")
 FULL_SCAN_INTERVAL_SEC = 0.5
 
@@ -43,6 +44,14 @@ def _ensure_win32_types() -> None:
     u32.IsWindow.restype = wintypes.BOOL
     u32.IsWindowVisible.argtypes = [wintypes.HWND]
     u32.IsWindowVisible.restype = wintypes.BOOL
+    u32.IsIconic.argtypes = [wintypes.HWND]
+    u32.IsIconic.restype = wintypes.BOOL
+    u32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    u32.ShowWindow.restype = wintypes.BOOL
+    u32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    u32.SetForegroundWindow.restype = wintypes.BOOL
+    u32.GetForegroundWindow.argtypes = []
+    u32.GetForegroundWindow.restype = wintypes.HWND
     u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     u32.GetWindowThreadProcessId.restype = wintypes.DWORD
     u32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
@@ -165,3 +174,64 @@ def check_resolve_window_state() -> str:
     except Exception:
         _cached_ready_hwnd = 0
         return "ready"
+
+
+def is_ready_resolve_hwnd(hwnd: int) -> bool:
+    if not sys.platform.startswith("win") or not hwnd:
+        return False
+    _ensure_win32_types()
+    u32 = ctypes.windll.user32
+    try:
+        if not u32.IsWindow(hwnd) or not u32.IsWindowVisible(hwnd):
+            return False
+        pid = wintypes.DWORD()
+        u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value or _process_basename(pid.value) != "resolve.exe":
+            return False
+        if not _is_ready_title(_window_title(hwnd)):
+            return False
+        return not _pm_window_visible()
+    except Exception:
+        return False
+
+
+def find_ready_resolve_hwnd() -> int:
+    global _cached_ready_hwnd, _last_full_scan
+    if not sys.platform.startswith("win"):
+        return 0
+    _ensure_win32_types()
+    u32 = ctypes.windll.user32
+    try:
+        if (
+            _cached_ready_hwnd
+            and u32.IsWindow(_cached_ready_hwnd)
+            and u32.IsWindowVisible(_cached_ready_hwnd)
+            and _is_ready_title(_window_title(_cached_ready_hwnd))
+            and not _pm_window_visible()
+        ):
+            return _cached_ready_hwnd
+        windows = _list_resolve_windows()
+        _last_full_scan = time.monotonic()
+        state = classify_resolve_titles([title for _hwnd, title in windows])
+        if state == "ready":
+            _cached_ready_hwnd = next((hwnd for hwnd, title in windows if _is_ready_title(title)), 0)
+            return _cached_ready_hwnd
+        _cached_ready_hwnd = 0
+        return 0
+    except Exception:
+        return 0
+
+
+def focus_window_hwnd(hwnd: int) -> bool:
+    if not sys.platform.startswith("win") or not hwnd:
+        return False
+    _ensure_win32_types()
+    u32 = ctypes.windll.user32
+    try:
+        if not u32.IsWindow(hwnd) or not u32.IsWindowVisible(hwnd):
+            return False
+        if u32.IsIconic(hwnd):
+            u32.ShowWindow(hwnd, SW_RESTORE)
+        return bool(u32.SetForegroundWindow(hwnd))
+    except Exception:
+        return False

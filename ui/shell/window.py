@@ -39,7 +39,9 @@ def configure_surface_format() -> None:
 class MarkerNotesWindow(QWidget):
     ui_ready = pyqtSignal()
     note_changed = pyqtSignal(str, str)
+    window_activated = pyqtSignal()
     window_deactivated = pyqtSignal()
+    edit_exit_requested = pyqtSignal()
     close_requested = pyqtSignal()
     window_closed = pyqtSignal()
     draft_locate_requested = pyqtSignal()
@@ -233,6 +235,11 @@ class MarkerNotesWindow(QWidget):
         self.raise_()
         self.activateWindow()
 
+    def activate_for_edit(self) -> None:
+        self.show_active()
+        self.web_view.setFocus()
+        self._web.focus_editor_end()
+
     def hide_window(self) -> None:
         if self.isVisible():
             self.hide()
@@ -289,6 +296,7 @@ class MarkerNotesWindow(QWidget):
         if event.type() == QEvent.Type.ActivationChange:
             if self.isActiveWindow():
                 self.web_view.setFocus()
+                self.window_activated.emit()
             else:
                 if self._chrome_pinned:
                     self._chrome_pinned = False

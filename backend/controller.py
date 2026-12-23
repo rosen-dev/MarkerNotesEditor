@@ -9,6 +9,8 @@ from PyQt6.QtCore import QObject, QTimer
 from backend.draft_recovery import DraftRecovery
 from backend.draft_store import DraftStore
 from backend.models import MarkerIdentity, PollResult, SaveResult, draft_from_marker
+from backend.resolve_guard import focus_window_hwnd
+from backend.resolve_hotkey import ResolveHotkeyController
 from backend.resolve_loader import norm_lf
 from backend.subprocess_client import SubprocessResolveClient
 from backend.worker import ResolveWorker
@@ -52,6 +54,7 @@ class MarkerNotesController(QObject):
         self._saving = False
         self._dirty = False
         self._close_after_save = False
+        self._return_focus_after_save = False
         self._awaiting_snapshot = False
         self._active_marker: MarkerIdentity | None = None
         self._last_saved: tuple[str, str] = ("", "")
@@ -68,6 +71,12 @@ class MarkerNotesController(QObject):
             on_status=self._notify_status,
         )
 
+        self._hotkey = ResolveHotkeyController(
+            self,
+            can_register=self._can_register_hotkey,
+            on_triggered=self._on_edit_hotkey,
+        )
+
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(IDLE_POLL_INTERVAL_MS)
         self._poll_timer.timeout.connect(self._on_poll_tick)
@@ -79,7 +88,9 @@ class MarkerNotesController(QObject):
 
         window.ui_ready.connect(self._on_ui_ready)
         window.note_changed.connect(self._on_note_changed)
+        window.window_activated.connect(self._on_window_activated)
         window.window_deactivated.connect(self._on_window_deactivated)
+        window.edit_exit_requested.connect(self._on_edit_exit_requested)
         window.close_requested.connect(self._on_close_requested)
         window.draft_locate_requested.connect(self._recovery.request_locate)
         window.draft_confirm_save_requested.connect(self._recovery.request_confirm_save)
@@ -89,6 +100,7 @@ class MarkerNotesController(QObject):
         self._worker.save_done.connect(self._on_save_done)
 
     def shutdown(self) -> None:
+        self._hotkey.stop()
         self._poll_timer.stop()
         self._recovery.stop()
         self._save_timer.stop()
@@ -107,8 +119,32 @@ class MarkerNotesController(QObject):
     def _busy(self) -> bool:
         return self._recovery.active or self._saving or self._recovery.locating
 
+    def _can_register_hotkey(self) -> bool:
+        return (
+            self._ready
+            and self._active_marker is not None
+            and not self._busy()
+            and not self._awaiting_snapshot
+            and not self._window.isActiveWindow()
+        )
+
+    def _on_edit_hotkey(self) -> None:
+        if not self._can_register_hotkey():
+            self._hotkey.sync()
+            return
+        self._window.activate_for_edit()
+        self._hotkey.sync()
+
+    def _return_focus_to_resolve(self) -> None:
+        if not self._window.isActiveWindow():
+            return
+        hwnd = self._hotkey.target_resolve_hwnd()
+        if hwnd:
+            focus_window_hwnd(hwnd)
+
     def _on_ui_ready(self) -> None:
         self._ready = True
+        self._hotkey.start()
         pending_draft = self._recovery.load_pending()
         if pending_draft is not None:
             self._enter_draft_mode(pending_draft, step="unlocated", persist=False)
@@ -127,6 +163,7 @@ class MarkerNotesController(QObject):
         self._save_timer.stop()
         self._window.clear_note(hint)
         self._window.hide_window()
+        self._hotkey.sync()
         self._notify_status(hint)
 
     def _enter_draft_mode(self, draft: dict[str, Any], step: str, persist: bool) -> None:
@@ -136,6 +173,7 @@ class MarkerNotesController(QObject):
         self._active_marker = None
         self._last_empty_hint = None
         self._recovery.enter(draft, step=step, persist=persist)
+        self._hotkey.sync()
 
     def _resume_after_discard(self) -> None:
         self._dirty = False
@@ -144,6 +182,7 @@ class MarkerNotesController(QObject):
         self._last_empty_hint = None
         self._poll_timer.start()
         self._worker.request_poll()
+        self._hotkey.sync()
 
     def _set_poll_interval(self, interval_ms: int) -> None:
         if self._poll_timer.interval() != interval_ms:
@@ -185,6 +224,7 @@ class MarkerNotesController(QObject):
         self._last_empty_hint = None
         self._window.set_note(res.name, res.markdown)
         self._window.show_passive()
+        self._hotkey.sync()
         self._notify_status(res.name or res.marker.timecode)
 
     def _on_note_changed(self, name: str, markdown: str) -> None:
@@ -197,11 +237,20 @@ class MarkerNotesController(QObject):
         self._dirty = True
         self._save_timer.start()
 
+    def _on_window_activated(self) -> None:
+        self._hotkey.sync()
+
     def _on_window_deactivated(self) -> None:
+        self._hotkey.sync()
         if os.getenv("MARKER_DISABLE_BLUR_SAVE") == "1":
             return
         if self._ready and self._dirty and self._active_marker is not None and not self._busy():
             self._flush_current_note(close_after=False)
+
+    def _on_edit_exit_requested(self) -> None:
+        if not self._ready or self._active_marker is None or self._busy():
+            return
+        self._flush_current_note(close_after=False, return_focus=True)
 
     def _on_close_requested(self) -> None:
         if self._recovery.active or not self._ready or (self._active_marker is None and not self._saving):
@@ -212,9 +261,10 @@ class MarkerNotesController(QObject):
             return
         self._flush_current_note(close_after=True)
 
-    def _flush_current_note(self, close_after: bool) -> None:
+    def _flush_current_note(self, close_after: bool, return_focus: bool = False) -> None:
         if self._awaiting_snapshot:
             self._close_after_save = self._close_after_save or close_after
+            self._return_focus_after_save = self._return_focus_after_save or return_focus
             return
         if self._active_marker is None or self._busy():
             if close_after and not self._saving:
@@ -222,22 +272,32 @@ class MarkerNotesController(QObject):
             return
         self._save_timer.stop()
         self._awaiting_snapshot = True
+        self._hotkey.sync()
         marker = self._active_marker
 
         def on_snapshot(name: str, markdown: str) -> None:
             self._awaiting_snapshot = False
             should_close = close_after or self._close_after_save
+            should_return = return_focus or self._return_focus_after_save
             if self._busy() or self._active_marker != marker:
+                self._return_focus_after_save = False
                 if should_close and not self._saving:
                     self._window.allow_close()
+                self._hotkey.sync()
                 return
             if name == self._last_saved[0] and _norm_md(markdown) == self._last_saved[1]:
                 self._dirty = False
+                self._return_focus_after_save = False
                 if should_close:
                     self._close_after_save = False
                     self._window.allow_close()
+                    return
+                if should_return:
+                    self._return_focus_to_resolve()
+                self._hotkey.sync()
                 return
             self._close_after_save = should_close
+            self._return_focus_after_save = should_return and not should_close
             self._begin_save(draft_from_marker(marker, name, markdown), is_draft_confirm=False)
 
         self._window.get_note(on_snapshot)
@@ -247,6 +307,7 @@ class MarkerNotesController(QObject):
         self._recovery.stop()
         self._save_timer.stop()
         self._saving = True
+        self._hotkey.sync()
         self._window.show_saving("正在保存 Marker Notes，请勿操作")
         self._worker.request_save(draft, is_draft_confirm)
 
@@ -261,13 +322,19 @@ class MarkerNotesController(QObject):
                 self._last_empty_hint = None
             if self._close_after_save:
                 self._close_after_save = False
+                self._return_focus_after_save = False
                 self._window.allow_close()
                 return
+            if self._return_focus_after_save:
+                self._return_focus_after_save = False
+                self._return_focus_to_resolve()
             self._poll_timer.start()
             self._worker.request_poll()
+            self._hotkey.sync()
             return
 
         self._close_after_save = False
+        self._return_focus_after_save = False
         step = "mismatch" if res.reason == "mismatch" else "unlocated"
         self._enter_draft_mode(draft, step=step, persist=True)
         self._window.show_toast(res.error or "保存失败，已锁定本地草稿", 3000)
