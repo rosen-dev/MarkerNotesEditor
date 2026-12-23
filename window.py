@@ -102,6 +102,7 @@ class MarkerNotesWindow(QWidget):
         super().__init__()
         self._ui_is_ready = False
         self._allow_close = False
+        self._in_close_event = False
         self._empty_locked = False
         self._draft_locked = False
         self._requested_readonly = False
@@ -237,7 +238,16 @@ class MarkerNotesWindow(QWidget):
 
     def allow_close(self) -> None:
         self._allow_close = True
-        self.close()
+        if not self._in_close_event:
+            self.close()
+
+    def _finalize_close(self, event: QCloseEvent) -> None:
+        self._geometry.save_now()
+        if self._native_filter is not None:
+            if app := QApplication.instance():
+                app.removeNativeEventFilter(self._native_filter)
+            self._native_filter = None
+        event.accept()
 
     def moveEvent(self, event: QMoveEvent) -> None:
         super().moveEvent(event)
@@ -257,12 +267,14 @@ class MarkerNotesWindow(QWidget):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._allow_close or self.receivers(self.close_requested) == 0:
-            self._geometry.save_now()
-            if self._native_filter is not None:
-                if app := QApplication.instance():
-                    app.removeNativeEventFilter(self._native_filter)
-                self._native_filter = None
-            event.accept()
+            self._finalize_close(event)
+            return
+        self._in_close_event = True
+        try:
+            self.close_requested.emit()
+        finally:
+            self._in_close_event = False
+        if self._allow_close:
+            self._finalize_close(event)
             return
         event.ignore()
-        self.close_requested.emit()
