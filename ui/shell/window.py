@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QCloseEvent, QColor, QMoveEvent, QResizeEvent
+from PyQt6.QtGui import QCloseEvent, QColor, QMoveEvent, QResizeEvent, QSurfaceFormat
 from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineCore import QWebEngineSettings
 from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -17,6 +17,12 @@ from ui.shell.window_chrome import CHROME_HEIGHT, TOP_BAR_HEIGHT, WindowChromeMa
 from ui.shell.window_geometry import WindowGeometryStore
 
 UI_INDEX = Path(__file__).resolve().parent.parent / "index.html"
+
+
+def configure_surface_format() -> None:
+    fmt = QSurfaceFormat.defaultFormat()
+    fmt.setSwapInterval(0)
+    QSurfaceFormat.setDefaultFormat(fmt)
 
 
 class MarkerNotesWindow(QWidget):
@@ -103,6 +109,10 @@ class MarkerNotesWindow(QWidget):
             self._exec_js(script, callback)
         self._sync_minimal_ui(immediate=not self.isVisible())
         self.ui_ready.emit()
+
+    @property
+    def is_minimal_ui(self) -> bool:
+        return bool(self._minimal_ui)
 
     def _apply_minimal_ui(self, minimal: bool, immediate: bool = False) -> None:
         self._chrome.set_minimal(minimal, immediate=immediate)

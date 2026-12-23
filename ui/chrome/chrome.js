@@ -29,7 +29,7 @@
 
   root.querySelectorAll(".win-resize").forEach((handle) => {
     handle.addEventListener("mousedown", (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || document.body.classList.contains("ui-minimal")) return;
       e.preventDefault();
       e.stopPropagation();
       bridge.startResize(handle.dataset.resize);

@@ -48,6 +48,8 @@ class AppBridge(QObject):
 
     @pyqtSlot(str)
     def startResize(self, edges: str) -> None:
+        if self._window.is_minimal_ui:
+            return
         handle = self._window.windowHandle()
         if handle is None:
             return

@@ -7,10 +7,11 @@ from PyQt6.QtWidgets import QApplication
 from backend.controller import MarkerNotesController
 from ui.shell.app_icon import build_app_icon
 from ui.shell.tray import SystemTrayController
-from ui.shell.window import MarkerNotesWindow, UI_INDEX
+from ui.shell.window import MarkerNotesWindow, UI_INDEX, configure_surface_format
 
 
 def main() -> int:
+    configure_surface_format()
     app = QApplication(sys.argv)
     app.setApplicationName("Marker Notes Editor")
     app.setStyle("Fusion")
