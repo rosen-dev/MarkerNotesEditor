@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from backend.models import LocateResult, MarkerIdentity, PollResult, SaveResult
@@ -15,10 +16,13 @@ from backend.resolve_loader import (
 from backend.resolve_session import ResolveSession
 from backend.timecode import frame_to_tc, normalize_frame_key
 
+MARKER_REFRESH_INTERVAL_SEC = 0.5
+
 
 class ResolveClient:
     def __init__(self) -> None:
         self._session = ResolveSession()
+        self._poll_cache: tuple[str, str, str, float, PollResult] | None = None
 
     @property
     def _resolve(self) -> Any | None:
@@ -27,38 +31,74 @@ class ResolveClient:
     @_resolve.setter
     def _resolve(self, value: Any | None) -> None:
         self._session.resolve = value
+        self._session._tl_meta_cache = None
+        self._poll_cache = None
+
+    def _invalidate_poll_cache(self) -> None:
+        self._poll_cache = None
 
     def poll_current_marker(self) -> PollResult:
         resolve, project, timeline, err = self._session.get_project_and_timeline()
         if resolve is None:
+            self._invalidate_poll_cache()
             return PollResult(status="disconnected", hint=err)
         if project is None:
+            self._invalidate_poll_cache()
             return PollResult(status="no_project", hint=err)
         if timeline is None:
+            self._invalidate_poll_cache()
             return PollResult(status="no_timeline", hint=err)
 
         try:
-            current_tc, offset, start_frame, fps_int, use_df = self._session.current_offset(project, timeline)
+            project_id = safe_str(project, "GetUniqueId")
+            timeline_id = safe_str(timeline, "GetUniqueId")
+            current_tc = timeline.GetCurrentTimecode()
             if not current_tc:
+                self._invalidate_poll_cache()
                 return PollResult(status="no_marker", hint="当前页面无可用播放头")
+
+            now = time.monotonic()
+            cached = self._poll_cache
+            if (
+                cached is not None
+                and timeline_id
+                and cached[0] == project_id
+                and cached[1] == timeline_id
+                and cached[2] == current_tc
+                and (now - cached[3]) < MARKER_REFRESH_INTERVAL_SEC
+            ):
+                return cached[4]
+
+            current_tc, offset, start_frame, fps_int, use_df = self._session.current_offset(
+                project,
+                timeline,
+                current_tc=current_tc,
+                project_id=project_id,
+                timeline_id=timeline_id,
+            )
             if offset is None or start_frame is None:
+                self._invalidate_poll_cache()
                 return PollResult(status="no_marker", hint="无法解析当前帧时间码")
             markers = timeline.GetMarkers() or {}
         except Exception:
             self._session.reset()
+            self._invalidate_poll_cache()
             return PollResult(status="disconnected", hint="未连接到 DaVinci Resolve")
 
         raw_key, info = find_marker(markers, offset)
         if info is None:
-            return PollResult(status="no_marker", hint="当前帧无 Timeline Marker")
+            res = PollResult(status="no_marker", hint="当前帧无 Timeline Marker")
+            if timeline_id and current_tc:
+                self._poll_cache = (project_id, timeline_id, current_tc, now, res)
+            return res
 
         frame_id = normalize_frame_key(raw_key)
         name = str(info.get("name") or "")
         note = str(info.get("note") or "")
         identity = MarkerIdentity(
-            project_id=safe_str(project, "GetUniqueId"),
+            project_id=project_id,
             project_name=safe_str(project, "GetName"),
-            timeline_id=safe_str(timeline, "GetUniqueId"),
+            timeline_id=timeline_id,
             timeline_name=safe_str(timeline, "GetName"),
             frame_id=frame_id,
             timecode=current_tc or frame_to_tc(start_frame + frame_id, fps_int, use_df),
@@ -68,9 +108,13 @@ class ResolveClient:
             old_name=name,
             old_note=note,
         )
-        return PollResult(status="ok", marker=identity, name=name, markdown=note)
+        res = PollResult(status="ok", marker=identity, name=name, markdown=note)
+        if timeline_id and current_tc:
+            self._poll_cache = (project_id, timeline_id, current_tc, now, res)
+        return res
 
     def locate_marker(self, draft: dict[str, Any]) -> LocateResult:
+        self._invalidate_poll_cache()
         project_name = str(draft.get("project_name") or "")
         resolve, project, target_tl, status, err = self._session.resolve_draft_timeline(draft)
         if status:
@@ -123,7 +167,13 @@ class ResolveClient:
             target_tc = str(draft.get("timecode") or "")
             if target_tc and current_tc == target_tc:
                 return "at_target"
-            _tc, offset, _sf, _fps, _df = self._session.current_offset(project, timeline)
+            _tc, offset, _sf, _fps, _df = self._session.current_offset(
+                project,
+                timeline,
+                current_tc=current_tc,
+                project_id=safe_str(project, "GetUniqueId"),
+                timeline_id=cur_tl_id,
+            )
             if offset is None:
                 return "moved"
             return "at_target" if offset == normalize_frame_key(draft["frame_id"]) else "moved"
@@ -138,6 +188,7 @@ class ResolveClient:
         markdown: str,
         require_at_position: bool = False,
     ) -> SaveResult:
+        self._invalidate_poll_cache()
         if require_at_position:
             pos = self.check_draft_position(draft)
             if pos == "disconnected":

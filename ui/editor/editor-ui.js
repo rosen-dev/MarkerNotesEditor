@@ -78,6 +78,11 @@
     syncInteractive();
   }
 
+  function resetScroll() {
+    editorViewport.scrollTop = 0;
+    sourceEditor.scrollTop = 0;
+  }
+
   function setNote(payload) {
     const data = payload || {};
     const name = typeof data.name === "string" ? data.name : "";
@@ -94,6 +99,7 @@
       suppressChange = false;
     }
     syncInteractive();
+    resetScroll();
   }
 
   function clearNote(hint) {
@@ -110,6 +116,7 @@
       suppressChange = false;
     }
     syncInteractive();
+    resetScroll();
   }
 
   editorViewport.addEventListener("mousedown", (e) => {
