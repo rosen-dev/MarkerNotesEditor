@@ -1,24 +1,25 @@
 :root {
   --bg-canvas: #8c8c8c;
-  --bg-surface: #808080;
-  --bg-code-block: #7e7e7e;
-  --bg-inline-code: rgba(0, 0, 0, 0.14);
-  --bg-selection: rgba(27, 110, 194, 0.36);
+  --bg-surface: #7e7e7e;
+  --bg-code-block: #757575;
+  --bg-inline-code: rgba(0, 0, 0, 0.24);
+  --bg-selection: rgba(27, 110, 194, 0.55);
 
   --border-subtle: #787878;
-  --border-default: #6d6d6d;
-  --border-strong: #595959;
+  --border-default: #6a6a6a;
+  --border-strong: #555555;
 
-  --text-primary: #000000;
-  --text-secondary: #1f1f1f;
-  --text-muted: #333333;
-  --text-placeholder: #474747;
-  --text-inline-code: #5c1010;
+  --text-primary: #f5f5f5;
+  --text-secondary: #e2e2e2;
+  --text-muted: #d0d0d0;
+  --text-placeholder: #d8d8d8;
+  --text-inline-code: #ffe0b2;
+  --text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
   --accent-blue: #1b6ec2;
 
   --shadow-bubble:
-    rgba(0, 0, 0, 0.18) 0 0 0 1px,
-    rgba(0, 0, 0, 0.24) 0 4px 14px;
+    rgba(0, 0, 0, 0.24) 0 0 0 1px,
+    rgba(0, 0, 0, 0.3) 0 4px 14px;
 
   --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", "Microsoft YaHei UI", monospace;
@@ -43,7 +44,7 @@ body {
   background: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
 }

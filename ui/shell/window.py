@@ -12,10 +12,10 @@ from PyQt6.QtWebEngineCore import QWebEngineSettings
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
-from window_bridge import AppBridge, MouseActivateFilter
-from window_geometry import WindowGeometryStore
+from ui.shell.window_bridge import AppBridge, MouseActivateFilter
+from ui.shell.window_geometry import WindowGeometryStore
 
-UI_INDEX = Path(__file__).resolve().parent / "ui" / "index.html"
+UI_INDEX = Path(__file__).resolve().parent.parent / "index.html"
 
 
 class MarkerNotesWindow(QWidget):
@@ -36,6 +36,7 @@ class MarkerNotesWindow(QWidget):
         self._empty_locked = False
         self._draft_locked = False
         self._requested_readonly = False
+        self._minimal_ui: bool | None = None
         self._pending_js: list[tuple[str, Callable | None]] = []
 
         self.setWindowFlags(
@@ -97,7 +98,16 @@ class MarkerNotesWindow(QWidget):
         self._pending_js = []
         for script, callback in pending:
             self._exec_js(script, callback)
+        self._sync_minimal_ui()
         self.ui_ready.emit()
+
+    def _sync_minimal_ui(self) -> None:
+        minimal = not self.isActiveWindow() and not self._draft_locked
+        if self._minimal_ui is minimal:
+            return
+        self._minimal_ui = minimal
+        flag = "true" if minimal else "false"
+        self._run_js(f"document.body && document.body.classList.toggle('ui-minimal', {flag});")
 
     def _apply_readonly(self) -> None:
         effective = self._empty_locked or self._draft_locked or self._requested_readonly
@@ -147,6 +157,7 @@ class MarkerNotesWindow(QWidget):
     ) -> None:
         self._draft_locked = True
         self._apply_readonly()
+        self._sync_minimal_ui()
         payload = json.dumps(
             {"step": step, "target": target, "project": project, "message": message},
             ensure_ascii=False,
@@ -157,12 +168,14 @@ class MarkerNotesWindow(QWidget):
         self._draft_locked = False
         self._run_js("window.draftBanner && window.draftBanner.hide();")
         self._apply_readonly()
+        self._sync_minimal_ui()
 
     def show_toast(self, message: str, duration_ms: int = 1500) -> None:
         msg = json.dumps(message, ensure_ascii=False)
         self._run_js(f"window.editorAPI && window.editorAPI.showToast({msg}, {int(duration_ms)});")
 
     def show_passive(self) -> None:
+        self._sync_minimal_ui()
         if self.isVisible() and not self.isMinimized():
             return
         if self.isMinimized():
@@ -176,6 +189,7 @@ class MarkerNotesWindow(QWidget):
         self.show()
         self.raise_()
         self.activateWindow()
+        self._sync_minimal_ui()
 
     def hide_window(self) -> None:
         if self.isVisible():
@@ -206,6 +220,7 @@ class MarkerNotesWindow(QWidget):
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange:
+            self._sync_minimal_ui()
             if self.isActiveWindow():
                 self.web_view.setFocus()
             else:

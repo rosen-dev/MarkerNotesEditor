@@ -4,10 +4,10 @@ import sys
 
 from PyQt6.QtWidgets import QApplication
 
-from app_icon import build_app_icon
 from backend.controller import MarkerNotesController
-from tray import SystemTrayController
-from window import MarkerNotesWindow, UI_INDEX
+from ui.shell.app_icon import build_app_icon
+from ui.shell.tray import SystemTrayController
+from ui.shell.window import MarkerNotesWindow, UI_INDEX
 
 
 def main() -> int:

@@ -8,10 +8,19 @@
   background: var(--bg-surface);
   font-size: 12px;
   color: var(--text-secondary);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
   flex-shrink: 0;
   user-select: none;
   gap: 8px;
   contain: layout style;
+  transition: opacity 0.12s ease;
+}
+
+body.ui-minimal .status-bar {
+  opacity: 0;
+  pointer-events: none;
+  background: transparent;
+  border-top-color: transparent;
 }
 
 .bar-sep {

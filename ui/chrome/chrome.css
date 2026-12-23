@@ -12,6 +12,13 @@
   flex-shrink: 0;
   user-select: none;
   contain: layout style;
+  transition: opacity 0.12s ease;
+}
+
+body.ui-minimal .window-bar {
+  opacity: 0;
+  pointer-events: none;
+  border-bottom-color: transparent;
 }
 
 .window-drag-area {

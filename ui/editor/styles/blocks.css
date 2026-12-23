@@ -13,8 +13,9 @@
 .editor-host .milkdown .milkdown-code-block .cm-editor {
   background: transparent;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.62;
+  color: var(--text-primary);
 }
 
 .editor-host .milkdown .milkdown-code-block .cm-gutters {
@@ -54,7 +55,7 @@
 
 .editor-host .milkdown .milkdown-table-block table {
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .editor-host .milkdown .milkdown-table-block th,
@@ -70,7 +71,7 @@
 }
 
 .editor-host .milkdown .milkdown-toolbar {
-  background: #969696;
+  background: #666666;
   border-radius: 8px;
   box-shadow: var(--shadow-bubble);
 }
@@ -105,4 +106,9 @@
 .editor-host .milkdown .milkdown-block-handle .operation-item svg {
   width: 18px;
   height: 18px;
+}
+
+body.ui-minimal .editor-host .milkdown .milkdown-block-handle {
+  opacity: 0;
+  pointer-events: none;
 }

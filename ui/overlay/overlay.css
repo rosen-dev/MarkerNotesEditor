@@ -31,6 +31,7 @@
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-default);
   color: var(--text-secondary);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
   font-size: 13px;
   line-height: 1;
   white-space: nowrap;
@@ -43,7 +44,7 @@
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  border: 1.5px solid rgba(0, 0, 0, 0.22);
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
   border-top-color: var(--text-primary);
   border-radius: 50%;
   animation: overlay-spin 0.8s linear infinite;
@@ -71,7 +72,7 @@
   left: 0;
   width: 32%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(255, 255, 255, 0.65);
   animation: overlay-slide 1.4s ease-in-out infinite;
 }
 
