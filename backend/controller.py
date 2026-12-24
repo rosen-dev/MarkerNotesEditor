@@ -53,6 +53,8 @@ class MarkerNotesController(QObject):
         self._ready = False
         self._saving = False
         self._dirty = False
+        self._composing = False
+        self._pending_blur_flush = False
         self._close_after_save = False
         self._return_focus_after_save = False
         self._awaiting_snapshot = False
@@ -84,10 +86,12 @@ class MarkerNotesController(QObject):
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(_autosave_delay_ms())
-        self._save_timer.timeout.connect(lambda: self._flush_current_note(close_after=False))
+        self._save_timer.timeout.connect(self._on_autosave_timeout)
 
         window.ui_ready.connect(self._on_ui_ready)
         window.note_changed.connect(self._on_note_changed)
+        if hasattr(window, "composition_changed"):
+            window.composition_changed.connect(self._on_composition_changed)
         window.window_activated.connect(self._on_window_activated)
         window.window_deactivated.connect(self._on_window_deactivated)
         window.edit_exit_requested.connect(self._on_edit_exit_requested)
@@ -160,6 +164,8 @@ class MarkerNotesController(QObject):
         self._last_saved = ("", "")
         self._last_empty_hint = hint
         self._dirty = False
+        self._composing = False
+        self._pending_blur_flush = False
         self._save_timer.stop()
         self._window.clear_note(hint)
         self._window.hide_window()
@@ -170,6 +176,8 @@ class MarkerNotesController(QObject):
         self._poll_timer.stop()
         self._save_timer.stop()
         self._dirty = False
+        self._composing = False
+        self._pending_blur_flush = False
         self._active_marker = None
         self._last_empty_hint = None
         self._recovery.enter(draft, step=step, persist=persist)
@@ -177,6 +185,8 @@ class MarkerNotesController(QObject):
 
     def _resume_after_discard(self) -> None:
         self._dirty = False
+        self._composing = False
+        self._pending_blur_flush = False
         self._active_marker = None
         self._last_saved = ("", "")
         self._last_empty_hint = None
@@ -198,6 +208,8 @@ class MarkerNotesController(QObject):
         self._set_poll_interval(
             FAST_POLL_INTERVAL_MS if res.status in ("ok", "no_marker") else IDLE_POLL_INTERVAL_MS
         )
+        if self._composing:
+            return
         if self._dirty:
             moved = res.status != "ok" or res.marker is None or (
                 self._active_marker is not None and res.marker.key != self._active_marker.key
@@ -230,6 +242,8 @@ class MarkerNotesController(QObject):
     def _on_note_changed(self, name: str, markdown: str) -> None:
         if not self._ready or self._active_marker is None or self._busy():
             return
+        if self._composing:
+            return
         if name == self._last_saved[0] and _norm_md(markdown) == self._last_saved[1]:
             self._dirty = False
             self._save_timer.stop()
@@ -237,14 +251,44 @@ class MarkerNotesController(QObject):
         self._dirty = True
         self._save_timer.start()
 
+    def _on_composition_changed(self, composing: bool) -> None:
+        next_state = bool(composing)
+        if self._composing == next_state:
+            return
+        self._composing = next_state
+        if self._composing:
+            self._save_timer.stop()
+            return
+        if not self._ready or self._active_marker is None or self._busy():
+            self._pending_blur_flush = False
+            return
+        if self._pending_blur_flush:
+            self._pending_blur_flush = False
+            if not self._window.isActiveWindow():
+                self._flush_current_note(close_after=False)
+                return
+        if self._dirty and not self._save_timer.isActive():
+            self._save_timer.start()
+
+    def _on_autosave_timeout(self) -> None:
+        if self._composing:
+            return
+        self._flush_current_note(close_after=False, is_autosave=True)
+
     def _on_window_activated(self) -> None:
+        self._pending_blur_flush = False
         self._hotkey.sync()
 
     def _on_window_deactivated(self) -> None:
         self._hotkey.sync()
         if os.getenv("MARKER_DISABLE_BLUR_SAVE") == "1":
             return
-        if self._ready and self._dirty and self._active_marker is not None and not self._busy():
+        if not self._ready or self._active_marker is None or self._busy():
+            return
+        if self._composing:
+            self._pending_blur_flush = True
+            return
+        if self._dirty:
             self._flush_current_note(close_after=False)
 
     def _on_edit_exit_requested(self) -> None:
@@ -261,10 +305,17 @@ class MarkerNotesController(QObject):
             return
         self._flush_current_note(close_after=True)
 
-    def _flush_current_note(self, close_after: bool, return_focus: bool = False) -> None:
+    def _flush_current_note(
+        self,
+        close_after: bool,
+        return_focus: bool = False,
+        is_autosave: bool = False,
+    ) -> None:
         if self._awaiting_snapshot:
             self._close_after_save = self._close_after_save or close_after
             self._return_focus_after_save = self._return_focus_after_save or return_focus
+            return
+        if is_autosave and self._composing:
             return
         if self._active_marker is None or self._busy():
             if close_after and not self._saving:
@@ -275,10 +326,15 @@ class MarkerNotesController(QObject):
         self._hotkey.sync()
         marker = self._active_marker
 
-        def on_snapshot(name: str, markdown: str) -> None:
+        def on_snapshot(name: str, markdown: str, snap_composing: bool = False) -> None:
             self._awaiting_snapshot = False
             should_close = close_after or self._close_after_save
             should_return = return_focus or self._return_focus_after_save
+            if is_autosave and not should_close and not should_return and (self._composing or snap_composing):
+                if not self._composing and self._dirty and not self._save_timer.isActive():
+                    self._save_timer.start()
+                self._hotkey.sync()
+                return
             if self._busy() or self._active_marker != marker:
                 self._return_focus_after_save = False
                 if should_close and not self._saving:
@@ -300,12 +356,18 @@ class MarkerNotesController(QObject):
             self._return_focus_after_save = should_return and not should_close
             self._begin_save(draft_from_marker(marker, name, markdown), is_draft_confirm=False)
 
-        self._window.get_note(on_snapshot)
+        snapshot_fn = getattr(self._window, "get_note_snapshot", None)
+        if callable(snapshot_fn):
+            snapshot_fn(on_snapshot)
+        else:
+            self._window.get_note(lambda name, markdown: on_snapshot(name, markdown, False))
 
     def _begin_save(self, draft: dict[str, Any], is_draft_confirm: bool) -> None:
         self._poll_timer.stop()
         self._recovery.stop()
         self._save_timer.stop()
+        self._composing = False
+        self._pending_blur_flush = False
         self._saving = True
         self._hotkey.sync()
         self._window.show_saving("正在保存 Marker Notes，请勿操作")

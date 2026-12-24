@@ -15,13 +15,57 @@
   let lastViewportWidth = 0;
   let pmObserver = null;
   let slashOpenOnKeydown = false;
+  let domComposing = false;
+  let lastReportedComposing = false;
+  let compositionSettleTimer = 0;
+  let blurResetTimer = 0;
   const changeListeners = [];
+  const compositionListeners = [];
   const readyListeners = [];
   const heightListeners = [];
   const exitListeners = [];
 
   const isLocked = () => readonly || emptyState;
+  const isComposing = () => domComposing || (!sourceMode && editor.isComposing());
   const currentMarkdown = () => (sourceMode ? sourceEditor.value : editor.getMarkdown());
+
+  function clearCompositionTimers() {
+    if (compositionSettleTimer) {
+      clearTimeout(compositionSettleTimer);
+      compositionSettleTimer = 0;
+    }
+    if (blurResetTimer) {
+      clearTimeout(blurResetTimer);
+      blurResetTimer = 0;
+    }
+  }
+
+  function emitComposition(next) {
+    const value = Boolean(next);
+    if (value === lastReportedComposing) return;
+    lastReportedComposing = value;
+    compositionListeners.forEach((fn) => fn(value));
+  }
+
+  function resetCompositionState() {
+    clearCompositionTimers();
+    domComposing = false;
+    emitComposition(false);
+  }
+
+  function finishComposition(force) {
+    clearCompositionTimers();
+    if (!force && !sourceMode && editor.isComposing()) {
+      compositionSettleTimer = setTimeout(() => finishComposition(false), 20);
+      return;
+    }
+    if (!domComposing && !lastReportedComposing) return;
+    domComposing = false;
+    view.syncTitle();
+    scheduleContentHeight();
+    emitComposition(false);
+    emitChange();
+  }
 
   function measureContentHeight() {
     const vpStyle = getComputedStyle(editorViewport);
@@ -84,7 +128,7 @@
   }
 
   const emitChange = (markdownOverride) => {
-    if (suppressChange || isLocked()) return;
+    if (suppressChange || isLocked() || isComposing()) return;
     const payload = {
       name: notesNameInput.value,
       markdown: typeof markdownOverride === "string" ? markdownOverride : currentMarkdown(),
@@ -137,6 +181,7 @@
   }
 
   function applySourceMode(next) {
+    resetCompositionState();
     suppressChange = true;
     try {
       sourceMode = !!next;
@@ -161,6 +206,7 @@
 
   function setReadonly(value) {
     readonly = !!value;
+    if (isLocked()) resetCompositionState();
     syncInteractive();
   }
 
@@ -170,6 +216,7 @@
   }
 
   function setNote(payload) {
+    resetCompositionState();
     const data = payload || {};
     const name = typeof data.name === "string" ? data.name : "";
     const markdown = typeof data.markdown === "string" ? data.markdown : "";
@@ -192,6 +239,7 @@
   }
 
   function clearNote(hint) {
+    resetCompositionState();
     suppressChange = true;
     try {
       emptyState = true;
@@ -223,22 +271,63 @@
     }
   });
 
-  notesNameInput.addEventListener("input", () => {
+  root.addEventListener(
+    "compositionstart",
+    () => {
+      if (isLocked()) return;
+      clearCompositionTimers();
+      domComposing = true;
+      emitComposition(true);
+    },
+    true
+  );
+
+  root.addEventListener(
+    "compositionend",
+    () => {
+      if (!domComposing) return;
+      clearCompositionTimers();
+      compositionSettleTimer = setTimeout(() => finishComposition(false), 30);
+    },
+    true
+  );
+
+  window.addEventListener("blur", () => {
+    if (compositionSettleTimer) {
+      finishComposition(true);
+    } else if (domComposing) {
+      clearCompositionTimers();
+      blurResetTimer = setTimeout(() => finishComposition(true), 50);
+    }
+  });
+
+  notesNameInput.addEventListener("input", (e) => {
     view.syncTitle();
+    if (e.isComposing || (domComposing && !compositionSettleTimer)) return;
+    if (!e.isComposing && domComposing) {
+      clearCompositionTimers();
+      domComposing = false;
+      emitComposition(false);
+    }
     emitChange();
   });
   notesNameInput.addEventListener("keydown", (e) => {
-    if (!e.isComposing && (e.key === "Enter" || e.key === "ArrowDown")) {
+    if (!e.isComposing && e.keyCode !== 229 && (e.key === "Enter" || e.key === "ArrowDown")) {
       e.preventDefault();
       focusEditor();
     }
   });
 
-  sourceEditor.addEventListener("input", () => {
-    if (sourceMode) {
-      emitChange(sourceEditor.value);
-      scheduleContentHeight();
+  sourceEditor.addEventListener("input", (e) => {
+    if (!sourceMode) return;
+    scheduleContentHeight();
+    if (e.isComposing || (domComposing && !compositionSettleTimer)) return;
+    if (!e.isComposing && domComposing) {
+      clearCompositionTimers();
+      domComposing = false;
+      emitComposition(false);
     }
+    emitChange(sourceEditor.value);
   });
 
   if (typeof ResizeObserver !== "undefined") {
@@ -294,6 +383,9 @@
       );
       if (e.defaultPrevented && !inProseMirror) return;
       e.preventDefault();
+      if (compositionSettleTimer) {
+        finishComposition(true);
+      }
       exitListeners.forEach((fn) => fn());
     }
   });
@@ -306,12 +398,16 @@
     setNote,
     clearNote,
     getNote: () => ({ name: notesNameInput.value, markdown: currentMarkdown() }),
+    isComposing,
     getContentHeight: measureContentHeight,
     focusEnd: focusEditorEnd,
     setReadonly,
     showToast: view.showToast,
     onChange: (fn) => {
       if (typeof fn === "function") changeListeners.push(fn);
+    },
+    onCompositionChange: (fn) => {
+      if (typeof fn === "function") compositionListeners.push(fn);
     },
     onExitRequested: (fn) => {
       if (typeof fn === "function") exitListeners.push(fn);

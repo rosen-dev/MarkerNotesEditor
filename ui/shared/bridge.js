@@ -26,6 +26,7 @@
       callNative("setContentHeight", [Math.round(editorHeight || 0), Math.round(extraHeight || 0)]),
     notifyReady: () => callNative("notifyReady", []),
     notifyChange: (name, markdown) => callNative("notifyChange", [name, markdown]),
+    notifyComposition: (composing) => callNative("notifyComposition", [Boolean(composing)]),
     requestExitEdit: () => callNative("requestExitEdit", []),
     locateDraft: () => callNative("locateDraft", []),
     confirmSaveDraft: () => callNative("confirmSaveDraft", []),

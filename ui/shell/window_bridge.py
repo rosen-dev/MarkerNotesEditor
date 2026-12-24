@@ -126,6 +126,10 @@ class AppBridge(QObject):
     def notifyChange(self, name: str, markdown: str) -> None:
         self._window.note_changed.emit(name, markdown)
 
+    @pyqtSlot(bool)
+    def notifyComposition(self, composing: bool) -> None:
+        self._window.composition_changed.emit(bool(composing))
+
     @pyqtSlot()
     def requestExitEdit(self) -> None:
         self._window.edit_exit_requested.emit()

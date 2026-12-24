@@ -97,6 +97,25 @@ class WebViewHost:
 
         self.run_js("window.editorAPI ? window.editorAPI.getNote() : {name: '', markdown: ''}", on_result)
 
+    def get_note_snapshot(self, callback: Callable[[str, str, bool], None]) -> None:
+        def on_result(val: object) -> None:
+            if isinstance(val, dict):
+                name = val.get("name")
+                markdown = val.get("markdown")
+                composing = bool(val.get("composing"))
+                callback(
+                    name if isinstance(name, str) else "",
+                    markdown if isinstance(markdown, str) else "",
+                    composing,
+                )
+            else:
+                callback("", "", False)
+
+        self.run_js(
+            "window.editorAPI ? Object.assign({composing: Boolean(window.editorAPI.isComposing && window.editorAPI.isComposing())}, window.editorAPI.getNote()) : {name: '', markdown: '', composing: false}",
+            on_result,
+        )
+
     def set_readonly(self, readonly: bool) -> None:
         self._requested_readonly = bool(readonly)
         self._apply_readonly()

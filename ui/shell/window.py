@@ -39,6 +39,7 @@ def configure_surface_format() -> None:
 class MarkerNotesWindow(QWidget):
     ui_ready = pyqtSignal()
     note_changed = pyqtSignal(str, str)
+    composition_changed = pyqtSignal(bool)
     window_activated = pyqtSignal()
     window_deactivated = pyqtSignal()
     edit_exit_requested = pyqtSignal()
@@ -187,6 +188,9 @@ class MarkerNotesWindow(QWidget):
 
     def get_note(self, callback: Callable[[str, str], None]) -> None:
         self._web.get_note(callback)
+
+    def get_note_snapshot(self, callback: Callable[[str, str, bool], None]) -> None:
+        self._web.get_note_snapshot(callback)
 
     def set_readonly(self, readonly: bool) -> None:
         self._web.set_readonly(readonly)

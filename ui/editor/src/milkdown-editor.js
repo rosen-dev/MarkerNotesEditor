@@ -17,6 +17,7 @@ import { placeholder } from "@milkdown/crepe/feature/placeholder";
 import { table } from "@milkdown/crepe/feature/table";
 import { toolbar } from "@milkdown/crepe/feature/toolbar";
 import { editorViewCtx } from "@milkdown/kit/core";
+import { listenerConfigCtx } from "@milkdown/kit/plugin/listener";
 import { trailingConfig } from "@milkdown/kit/plugin/trailing";
 import { gapCursor } from "@milkdown/kit/prose/gapcursor";
 import { Selection } from "@milkdown/kit/prose/state";
@@ -55,9 +56,10 @@ class MilkdownEditor {
       .addFeature(blockEdit, { handleInReadonly: false, blockHandle: { getOffset: () => 8 } });
 
     this.crepe.on((api) => {
-      api.markdownUpdated((_ctx, markdown, prevMarkdown, info) => {
+      api.markdownUpdated((ctx, markdown, prevMarkdown, info) => {
         if (this._suppressChange || !this._ready || markdown === prevMarkdown) return;
         if (info && Array.isArray(info.origins) && info.origins.includes("external")) return;
+        if (ctx.get(editorViewCtx).composing) return;
         this._doc = markdown;
         if (typeof this._onChange === "function") this._onChange(markdown);
       });
@@ -65,6 +67,7 @@ class MilkdownEditor {
 
     this.crepe.editor
       .config((ctx) => {
+        ctx.set(listenerConfigCtx, { debounce: 0 });
         ctx.update(trailingConfig.key, (prev) => ({
           ...prev,
           shouldAppend: (lastNode) => {
@@ -108,6 +111,15 @@ class MilkdownEditor {
   setReadonly(value) {
     this._readonly = !!value;
     this.crepe.setReadonly(this._readonly);
+  }
+
+  isComposing() {
+    if (!this._ready) return false;
+    let composing = false;
+    this.crepe.editor.action((ctx) => {
+      composing = Boolean(ctx.get(editorViewCtx).composing);
+    });
+    return composing;
   }
 
   focus() {
