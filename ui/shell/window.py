@@ -26,6 +26,7 @@ from ui.shell.window_chrome import (
     WindowHoverTracker,
 )
 from ui.shell.window_geometry import WindowGeometryStore
+from ui.shell.window_zorder import apply_window_topmost
 
 UI_INDEX = Path(__file__).resolve().parent.parent / "index.html"
 
@@ -54,11 +55,13 @@ class MarkerNotesWindow(QWidget):
         self._in_close_event = False
         self._chrome_pinned = False
         self._minimal_ui: bool | None = None
+        self._topmost = False
+        self._behind_hwnd = 0
+        self._topmost_applied: bool | None = None
 
         self.setWindowFlags(
             Qt.WindowType.Window
             | Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -218,6 +221,25 @@ class MarkerNotesWindow(QWidget):
     def show_toast(self, message: str, duration_ms: int = 1500) -> None:
         self._web.show_toast(message, duration_ms)
 
+    def _apply_topmost(self) -> None:
+        hwnd = self._native_hwnd()
+        if not hwnd:
+            return
+        apply_window_topmost(hwnd, self._topmost, self._behind_hwnd)
+        self._topmost_applied = self._topmost
+
+    def set_topmost(self, enabled: bool, behind_hwnd: int = 0) -> None:
+        want = bool(enabled)
+        self._topmost = want
+        self._behind_hwnd = 0 if want else int(behind_hwnd or 0)
+        if not self.isVisible() or self.isMinimized():
+            return
+        if want:
+            if self._topmost_applied is not True:
+                self._apply_topmost()
+        elif self._topmost_applied is not False:
+            self._apply_topmost()
+
     def show_passive(self) -> None:
         if self.isVisible() and not self.isMinimized():
             self._sync_minimal_ui()
@@ -228,15 +250,19 @@ class MarkerNotesWindow(QWidget):
         self._auto_height.sync()
         self._sync_minimal_ui(immediate=True)
         self.show()
+        self._apply_topmost()
 
     def show_active(self) -> None:
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
         self._auto_height.sync()
         self._sync_minimal_ui(immediate=True)
+        self._topmost = True
+        self._behind_hwnd = 0
         self.show()
         self.raise_()
         self.activateWindow()
+        self._apply_topmost()
 
     def activate_for_edit(self) -> None:
         self.show_active()
@@ -274,6 +300,7 @@ class MarkerNotesWindow(QWidget):
     def hideEvent(self, event: QHideEvent) -> None:
         super().hideEvent(event)
         self._chrome_pinned = False
+        self._topmost_applied = None
         self._hover.reset()
         self._resize_ctrl.abort()
 

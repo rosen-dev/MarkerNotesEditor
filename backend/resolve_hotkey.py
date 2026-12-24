@@ -88,11 +88,13 @@ class ResolveHotkeyController(QObject):
         can_register: Callable[[], bool],
         is_editor_active: Callable[[], bool],
         on_triggered: Callable[[], None],
+        on_foreground_change: Callable[[int, bool, bool], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._can_register = can_register
         self._is_editor_active = is_editor_active
         self._on_triggered = on_triggered
+        self._on_foreground_change = on_foreground_change
         self._registered = False
         self._started = False
         self._stopped = False
@@ -149,11 +151,14 @@ class ResolveHotkeyController(QObject):
         fg_is_resolve = bool(fg and is_ready_resolve_hwnd(fg))
         if fg_is_resolve:
             self._last_resolve_hwnd = fg
-        should_register = (fg_is_resolve or self._is_editor_active()) and self._can_register()
+        editor_active = self._is_editor_active()
+        should_register = (fg_is_resolve or editor_active) and self._can_register()
         if should_register and not self._registered:
             self._register()
         elif not should_register and self._registered:
             self._unregister()
+        if self._on_foreground_change is not None:
+            self._on_foreground_change(fg, fg_is_resolve, editor_active)
 
     def target_resolve_hwnd(self) -> int:
         if self._last_resolve_hwnd and is_ready_resolve_hwnd(self._last_resolve_hwnd):

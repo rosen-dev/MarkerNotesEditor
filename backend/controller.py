@@ -78,6 +78,7 @@ class MarkerNotesController(QObject):
             can_register=self._can_register_hotkey,
             is_editor_active=self._window.isActiveWindow,
             on_triggered=self._on_toggle_hotkey,
+            on_foreground_change=self._on_foreground_change,
         )
 
         self._poll_timer = QTimer(self)
@@ -143,6 +144,13 @@ class MarkerNotesController(QObject):
         self._window.activate_for_edit()
         self._hotkey.sync()
 
+    def _on_foreground_change(self, fg_hwnd: int, fg_is_resolve: bool, editor_active: bool) -> None:
+        if editor_active or fg_is_resolve:
+            self._window.set_topmost(True)
+            return
+        if fg_hwnd:
+            self._window.set_topmost(False, behind_hwnd=fg_hwnd)
+
     def _return_focus_to_resolve(self) -> None:
         if not self._window.isActiveWindow():
             return
@@ -184,8 +192,8 @@ class MarkerNotesController(QObject):
         self._pending_blur_flush = False
         self._active_marker = None
         self._last_empty_hint = None
-        self._recovery.enter(draft, step=step, persist=persist)
         self._hotkey.sync()
+        self._recovery.enter(draft, step=step, persist=persist)
 
     def _resume_after_discard(self) -> None:
         self._dirty = False
@@ -239,8 +247,8 @@ class MarkerNotesController(QObject):
         self._last_saved = (res.name, _norm_md(res.markdown))
         self._last_empty_hint = None
         self._window.set_note(res.name, res.markdown)
-        self._window.show_passive()
         self._hotkey.sync()
+        self._window.show_passive()
         self._notify_status(res.name or res.marker.timecode)
 
     def _on_note_changed(self, name: str, markdown: str) -> None:
