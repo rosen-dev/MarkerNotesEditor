@@ -76,7 +76,8 @@ class MarkerNotesController(QObject):
         self._hotkey = ResolveHotkeyController(
             self,
             can_register=self._can_register_hotkey,
-            on_triggered=self._on_edit_hotkey,
+            is_editor_active=self._window.isActiveWindow,
+            on_triggered=self._on_toggle_hotkey,
         )
 
         self._poll_timer = QTimer(self)
@@ -94,7 +95,6 @@ class MarkerNotesController(QObject):
             window.composition_changed.connect(self._on_composition_changed)
         window.window_activated.connect(self._on_window_activated)
         window.window_deactivated.connect(self._on_window_deactivated)
-        window.edit_exit_requested.connect(self._on_edit_exit_requested)
         window.close_requested.connect(self._on_close_requested)
         window.draft_locate_requested.connect(self._recovery.request_locate)
         window.draft_confirm_save_requested.connect(self._recovery.request_confirm_save)
@@ -129,12 +129,16 @@ class MarkerNotesController(QObject):
             and self._active_marker is not None
             and not self._busy()
             and not self._awaiting_snapshot
-            and not self._window.isActiveWindow()
         )
 
-    def _on_edit_hotkey(self) -> None:
+    def _on_toggle_hotkey(self) -> None:
         if not self._can_register_hotkey():
             self._hotkey.sync()
+            return
+        if self._window.isActiveWindow():
+            if self._composing:
+                return
+            self._flush_current_note(close_after=False, return_focus=True)
             return
         self._window.activate_for_edit()
         self._hotkey.sync()
@@ -291,11 +295,6 @@ class MarkerNotesController(QObject):
         if self._dirty:
             self._flush_current_note(close_after=False)
 
-    def _on_edit_exit_requested(self) -> None:
-        if not self._ready or self._active_marker is None or self._busy():
-            return
-        self._flush_current_note(close_after=False, return_focus=True)
-
     def _on_close_requested(self) -> None:
         if self._recovery.active or not self._ready or (self._active_marker is None and not self._saving):
             self._window.allow_close()
@@ -330,7 +329,8 @@ class MarkerNotesController(QObject):
             self._awaiting_snapshot = False
             should_close = close_after or self._close_after_save
             should_return = return_focus or self._return_focus_after_save
-            if is_autosave and not should_close and not should_return and (self._composing or snap_composing):
+            if not should_close and (self._composing or snap_composing) and (is_autosave or should_return):
+                self._return_focus_after_save = False
                 if not self._composing and self._dirty and not self._save_timer.isActive():
                     self._save_timer.start()
                 self._hotkey.sync()

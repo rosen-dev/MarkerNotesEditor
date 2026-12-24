@@ -14,7 +14,6 @@
   let heightRaf = 0;
   let lastViewportWidth = 0;
   let pmObserver = null;
-  let slashOpenOnKeydown = false;
   let domComposing = false;
   let lastReportedComposing = false;
   let compositionSettleTimer = 0;
@@ -23,7 +22,6 @@
   const compositionListeners = [];
   const readyListeners = [];
   const heightListeners = [];
-  const exitListeners = [];
 
   const isLocked = () => readonly || emptyState;
   const isComposing = () => domComposing || (!sourceMode && editor.isComposing());
@@ -349,44 +347,11 @@
       .catch(() => view.showToast("复制失败"));
   });
 
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key === "Escape") {
-        slashOpenOnKeydown = Boolean(document.querySelector('.milkdown-slash-menu[data-show="true"]'));
-      }
-    },
-    true
-  );
-
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === "/") {
       if (emptyState) return;
       e.preventDefault();
       toggleSourceMode();
-      return;
-    }
-    if (
-      e.key === "Escape" &&
-      !e.isComposing &&
-      e.keyCode !== 229 &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.altKey &&
-      !e.shiftKey
-    ) {
-      const wasSlashOpen = slashOpenOnKeydown;
-      slashOpenOnKeydown = false;
-      if (wasSlashOpen || isLocked()) return;
-      const inProseMirror = Boolean(
-        !sourceMode && e.target && typeof e.target.closest === "function" && e.target.closest(".ProseMirror")
-      );
-      if (e.defaultPrevented && !inProseMirror) return;
-      e.preventDefault();
-      if (compositionSettleTimer) {
-        finishComposition(true);
-      }
-      exitListeners.forEach((fn) => fn());
     }
   });
 
@@ -408,9 +373,6 @@
     },
     onCompositionChange: (fn) => {
       if (typeof fn === "function") compositionListeners.push(fn);
-    },
-    onExitRequested: (fn) => {
-      if (typeof fn === "function") exitListeners.push(fn);
     },
     onContentHeightChange: (fn) => {
       if (typeof fn !== "function") return;

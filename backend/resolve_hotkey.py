@@ -11,9 +11,9 @@ from PyQt6.QtWidgets import QApplication
 from backend.resolve_guard import find_ready_resolve_hwnd, is_ready_resolve_hwnd
 
 HOTKEY_ID = 0x4D4E
-MOD_SHIFT = 0x0004
+MOD_CONTROL = 0x0002
 MOD_NOREPEAT = 0x4000
-VK_M = 0x4D
+VK_NUMPAD0 = 0x60
 WM_HOTKEY = 0x0312
 EVENT_SYSTEM_FOREGROUND = 0x0003
 WINEVENT_OUTOFCONTEXT = 0x0000
@@ -86,10 +86,12 @@ class ResolveHotkeyController(QObject):
         self,
         parent: QObject,
         can_register: Callable[[], bool],
+        is_editor_active: Callable[[], bool],
         on_triggered: Callable[[], None],
     ) -> None:
         super().__init__(parent)
         self._can_register = can_register
+        self._is_editor_active = is_editor_active
         self._on_triggered = on_triggered
         self._registered = False
         self._started = False
@@ -147,7 +149,7 @@ class ResolveHotkeyController(QObject):
         fg_is_resolve = bool(fg and is_ready_resolve_hwnd(fg))
         if fg_is_resolve:
             self._last_resolve_hwnd = fg
-        should_register = fg_is_resolve and self._can_register()
+        should_register = (fg_is_resolve or self._is_editor_active()) and self._can_register()
         if should_register and not self._registered:
             self._register()
         elif not should_register and self._registered:
@@ -164,7 +166,7 @@ class ResolveHotkeyController(QObject):
     def _register(self) -> None:
         if self._registered:
             return
-        ok = ctypes.windll.user32.RegisterHotKey(None, HOTKEY_ID, MOD_SHIFT | MOD_NOREPEAT, VK_M)
+        ok = ctypes.windll.user32.RegisterHotKey(None, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_NUMPAD0)
         self._registered = bool(ok)
 
     def _unregister(self) -> None:
@@ -193,9 +195,10 @@ class ResolveHotkeyController(QObject):
         if self._stopped:
             return
         fg = int(ctypes.windll.user32.GetForegroundWindow() or 0)
-        if fg and is_ready_resolve_hwnd(fg):
+        fg_is_resolve = bool(fg and is_ready_resolve_hwnd(fg))
+        if fg_is_resolve:
             self._last_resolve_hwnd = fg
-        if not self._can_register():
+        if not self._can_register() or not (fg_is_resolve or self._is_editor_active()):
             self.sync()
             return
         self._on_triggered()

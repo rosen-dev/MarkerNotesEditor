@@ -27,7 +27,6 @@
     notifyReady: () => callNative("notifyReady", []),
     notifyChange: (name, markdown) => callNative("notifyChange", [name, markdown]),
     notifyComposition: (composing) => callNative("notifyComposition", [Boolean(composing)]),
-    requestExitEdit: () => callNative("requestExitEdit", []),
     locateDraft: () => callNative("locateDraft", []),
     confirmSaveDraft: () => callNative("confirmSaveDraft", []),
     discardDraft: () => callNative("discardDraft", []),

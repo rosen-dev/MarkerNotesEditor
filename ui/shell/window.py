@@ -42,7 +42,6 @@ class MarkerNotesWindow(QWidget):
     composition_changed = pyqtSignal(bool)
     window_activated = pyqtSignal()
     window_deactivated = pyqtSignal()
-    edit_exit_requested = pyqtSignal()
     close_requested = pyqtSignal()
     window_closed = pyqtSignal()
     draft_locate_requested = pyqtSignal()
